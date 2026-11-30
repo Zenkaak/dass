@@ -1,10 +1,11 @@
 .bci-card {
   background: #ffffff;
-  border: 1px solid #dce5ef;
+  border: 1px solid rgba(15, 23, 42, 0.1);
   border-radius: 14px;
   padding: 20px;
   margin-bottom: 18px;
-  color: #0f172a;
+  color: #0a1628;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
 .bci-head {
@@ -23,7 +24,7 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #1266c3;
+  color: #0068B5;
   margin-bottom: 4px;
 }
 
@@ -76,13 +77,14 @@
 }
 
 .bci-btn-primary {
-  background: #0f172a;
+  background: #0068B5;
   color: #ffffff;
-  border: 1px solid #0f172a;
+  border: 1px solid #0068B5;
 }
 
 .bci-btn-primary:hover:not(:disabled) {
-  background: #1e293b;
+  background: #005494;
+  border-color: #005494;
 }
 
 .bci-btn-primary:disabled,
@@ -142,15 +144,15 @@
   justify-content: space-between;
   gap: 14px;
   padding: 18px;
-  border: 1.5px dashed #94a3b8;
+  border: 1.5px dashed rgba(15, 23, 42, 0.24);
   border-radius: 12px;
-  background: #f8fafc;
+  background: #fafafa;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .bci-dropzone.is-drag {
-  border-color: #1266c3;
-  background: #eff6ff;
+  border-color: #0068B5;
+  background: rgba(0, 104, 181, 0.06);
 }
 
 .bci-drop-info {
@@ -204,7 +206,7 @@
 
 .bci-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
   gap: 10px;
   margin-top: 14px;
 }
@@ -234,6 +236,10 @@
 
 .bci-stat.is-good strong {
   color: #15803d;
+}
+
+.bci-stat.is-update strong {
+  color: #0068B5;
 }
 
 .bci-stat.is-skip strong {
@@ -295,7 +301,7 @@
 
 .bci-progress-fill {
   height: 100%;
-  background: #1266c3;
+  background: #0068B5;
   transition: width 0.2s ease;
 }
 
@@ -309,27 +315,31 @@
 }
 
 .bci-filter-tabs {
-  display: flex;
-  gap: 6px;
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: #f1f5f9;
+  border: 1px solid rgba(15, 23, 42, 0.08);
   flex-wrap: wrap;
 }
 
 .bci-filter-tabs button {
-  min-height: 30px;
+  min-height: 28px;
   padding: 0 10px;
   border-radius: 7px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
+  border: 0;
+  background: transparent;
+  color: #475569;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .bci-filter-tabs button.active {
-  background: #0f172a;
-  color: #ffffff;
-  border-color: #0f172a;
+  background: #ffffff;
+  color: #0a1628;
+  box-shadow: 0 1px 2px rgba(10, 22, 40, 0.08);
 }
 
 .bci-table-scroll {
@@ -389,13 +399,46 @@
   color: #15803d;
 }
 
+.bci-status-text.update {
+  color: #0068B5;
+}
+
 .bci-status-text.duplicate_shop,
-.bci-status-text.duplicate_file {
+.bci-status-text.duplicate_file,
+.bci-status-text.unmatched {
   color: #b45309;
 }
 
 .bci-status-text.invalid {
   color: #b91c1c;
+}
+
+.bci-diff {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bci-diff-prev {
+  color: #64748b;
+  text-decoration: line-through;
+}
+
+.bci-diff-next {
+  color: #0068B5;
+  font-weight: 700;
+}
+
+.bci-sub-cell {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #64748b;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 .bci-footer-actions {

@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, ShoppingBag } from 'lucide-react';
-import { fallbackProductImage, type LiveProduct } from './StorefrontProductDetail';
+import { type LiveProduct } from './storefrontMedia';
+import { StorefrontImage } from './StorefrontImage';
 
 type StorefrontHeroCarouselProps = {
   slides: LiveProduct[];
@@ -105,20 +106,13 @@ export const StorefrontHeroCarousel = memo(function StorefrontHeroCarousel({
                       onClick={() => onOpenProduct(slideProduct)}
                       aria-label={`View ${slideProduct.name}`}
                     >
-                      <img
-                        src={
-                          slideProduct.images?.[0] ||
-                          slideProduct.imageUrl ||
-                          fallbackProductImage(slideProduct.name)
-                        }
+                      <StorefrontImage
+                        src={slideProduct.images?.[0] || slideProduct.imageUrl}
                         alt={slideProduct.name}
-                        loading={index === 0 ? 'eager' : 'lazy'}
-                        decoding="async"
-                        fetchPriority={index === 0 ? 'high' : 'auto'}
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = fallbackProductImage(slideProduct.name);
-                        }}
+                        preferredWidth={720}
+                        responsiveWidths={[360, 540, 720, 960]}
+                        sizes="(max-width: 760px) 44vw, 360px"
+                        eager={index === 0 || isCurrent}
                       />
                     </button>
                   </div>

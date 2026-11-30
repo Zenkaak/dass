@@ -2,10 +2,10 @@ import './storefront-redesign.css';
 import { defaultTerms, defaultPrivacy, defaultReturns, defaultDelivery } from './shopPolicyDefaults';
 import { marketplaceFaqs } from './marketplaceFaqs';
 import { DisputesPanel } from './DisputesPanel';
-import { fallbackProductImage } from './StorefrontProductDetail';
+import { StorefrontImage } from './StorefrontImage';
 import { CardNetworkLogos, CardProviderIcon, CashProviderIcon, MpesaProviderIcon } from './PaymentProviderIcons';
 import PaystackPop, { type PaystackPopupTransaction, type PaystackTransactionStatus } from '@paystack/inline-js';
-import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -21,6 +21,7 @@ import {
   Mail,
   MapPin,
   MessageCircle,
+  Moon,
   Package,
   Phone,
   RefreshCw,
@@ -28,6 +29,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Star,
+  Sun,
   TicketPercent,
   Trash2,
   UserRound,
@@ -199,7 +201,7 @@ type StorefrontFlowProps = {
   recentlyViewed?: string[];
   cart: Record<string, number>;
   cartLoading?: boolean;
-  onCartChange: Dispatch<SetStateAction<Record<string, number>>>;
+  onCartChange: (next: Record<string, number>) => void;
   view: string;
   initialReportId?: string;
   initialOrderNumber?: string;
@@ -218,6 +220,8 @@ type StorefrontFlowProps = {
   chatPanel?: ReactNode;
   onOpenChat?: (token: string, orderNumber: string, orderId?: string) => void;
   onProfileUpdated?: (customer: any) => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
 };
 
 type CheckoutDraftState = {
@@ -372,16 +376,13 @@ function formatKes(amount: number) {
 function ProductThumb({ product }: { product: StoreProduct }) {
   const image = product.images?.[0] || product.imageUrl;
   return image ? (
-    <img
+    <StorefrontImage
       className="sf-thumb"
       src={image}
       alt={product.name}
-      loading="lazy"
-      decoding="async"
-      onError={(event) => {
-        event.currentTarget.onerror = null;
-        event.currentTarget.src = fallbackProductImage(product.name);
-      }}
+      preferredWidth={180}
+      responsiveWidths={[120, 180, 240]}
+      sizes="88px"
     />
   ) : (
     <div className="sf-thumb-placeholder" aria-hidden="true">
@@ -392,82 +393,37 @@ function ProductThumb({ product }: { product: StoreProduct }) {
 
 function CheckoutTopBar({
   title,
-  stepLabel,
   onBack,
+  theme = 'light',
+  onToggleTheme,
 }: {
   title: string;
-  stepLabel?: string;
   onBack: () => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
 }) {
   return (
     <header className="sf-checkout-topbar">
       <div className="sf-checkout-topbar-inner">
-        <div className="sf-checkout-topbar-left">
-          <button type="button" className="sf-checkout-topbar-back" onClick={onBack} aria-label="Go back">
-            <ArrowLeft size={18} strokeWidth={2.2} />
+        <button type="button" className="sf-checkout-topbar-back" onClick={onBack} aria-label="Go back">
+          <ArrowLeft size={20} strokeWidth={2} />
+        </button>
+        <h1>{title}</h1>
+        {onToggleTheme && (
+          <button
+            type="button"
+            className="sf-theme-toggle-chip"
+            style={{ marginLeft: 'auto' }}
+            onClick={onToggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={theme === 'dark'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
-          <h1>{title}</h1>
-        </div>
-        {stepLabel && <span className="sf-checkout-topbar-step">{stepLabel}</span>}
+        )}
       </div>
     </header>
-  );
-}
-
-function CheckoutSteps({
-  currentStep,
-  onSelectStep,
-}: {
-  currentStep: 1 | 2 | 3;
-  onSelectStep?: (step: 1 | 2 | 3) => void;
-}) {
-  const steps: Array<{ step: 1 | 2 | 3; title: string; subtitle: string }> = [
-    { step: 1, title: 'Delivery', subtitle: 'Address & contact' },
-    { step: 2, title: 'Payment', subtitle: 'Choose method' },
-    { step: 3, title: 'Review', subtitle: 'Confirm order' },
-  ];
-
-  return (
-    <nav className="sf-checkout-progress" aria-label="Checkout steps">
-      {steps.map(({ step, title, subtitle }) => {
-        const isComplete = step < currentStep;
-        const isCurrent = step === currentStep;
-        const statusClass = isCurrent ? 'current' : isComplete ? 'complete' : '';
-        const clickable = isComplete && Boolean(onSelectStep);
-        const content = (
-          <>
-            <span aria-hidden="true">{isComplete ? <Check size={14} strokeWidth={2.5} /> : step}</span>
-            <div>
-              <strong>{title}</strong>
-              <small>{subtitle}</small>
-            </div>
-          </>
-        );
-
-        if (clickable) {
-          return (
-            <button
-              key={step}
-              type="button"
-              className={`sf-progress-step ${statusClass} is-clickable`}
-              onClick={() => onSelectStep?.(step)}
-            >
-              {content}
-            </button>
-          );
-        }
-
-        return (
-          <div
-            key={step}
-            className={`sf-progress-step ${statusClass}`}
-            aria-current={isCurrent ? 'step' : undefined}
-          >
-            {content}
-          </div>
-        );
-      })}
-    </nav>
   );
 }
 
@@ -623,6 +579,8 @@ export function StorefrontFlow({
   chatPanel,
   onOpenChat,
   onProfileUpdated,
+  theme = 'light',
+  onToggleTheme,
 }: StorefrontFlowProps) {
   const initialDraftScope = getCheckoutScopeKey(slug);
   const draftScopeRef = useRef(initialDraftScope);
@@ -1587,36 +1545,17 @@ export function StorefrontFlow({
   };
 
   function updateQuantity(id: string, quantity: number) {
-    const product = products.find((item) => item.id === id);
-    const available = product?.stockQuantity == null || product.stockQuantity <= 0
-      ? 99
-      : Math.max(0, product.stockQuantity);
-    onCartChange((current) => {
-      const next = { ...current };
-      if (quantity <= 0) {
-        delete next[id];
-      } else {
-        const nextQuantity = Math.min(99, available, quantity);
-        if (nextQuantity <= 0) delete next[id];
-        else next[id] = nextQuantity;
-      }
-      return next;
-    });
+    const next = { ...cart };
+    if (quantity <= 0) delete next[id];
+    else {
+      const product = products.find((item) => item.id === id);
+      const available = product?.stockQuantity == null ? 99 : Math.max(0, product.stockQuantity);
+      next[id] = Math.min(99, available, quantity);
+      if (next[id] <= 0) delete next[id];
+    }
+    onCartChange(next);
   }
 
-  function adjustQuantity(id: string, delta: number) {
-    const product = products.find((item) => item.id === id);
-    const available = product?.stockQuantity == null || product.stockQuantity <= 0
-      ? 99
-      : Math.max(0, product.stockQuantity);
-    onCartChange((current) => {
-      const next = { ...current };
-      const nextQuantity = Math.min(99, available, Math.max(0, Number(current[id] || 0) + delta));
-      if (nextQuantity <= 0) delete next[id];
-      else next[id] = nextQuantity;
-      return next;
-    });
-  }
   async function applyVoucher() {
     if (!voucherCode.trim()) {
       setAppliedCoupon(null);
@@ -2047,19 +1986,17 @@ export function StorefrontFlow({
         ? 'Place your order'
         : `Cart (${rawCartCount})`;
     const isCheckout = currentStep.startsWith('checkout/');
-    const checkoutStepNum: 1 | 2 | 3 =
-      currentStep === 'checkout/payment' ? 2 : currentStep === 'checkout/review' ? 3 : 1;
     return (
       <>
         {isCheckout && (
           <CheckoutTopBar
             title={stepLabel}
-            stepLabel={`Step ${checkoutStepNum} of 3`}
             onBack={() => onNavigate('cart')}
+            theme={theme}
+            onToggleTheme={onToggleTheme}
           />
         )}
         <section className="sf-flow sf-flow-compact">
-          {isCheckout && <CheckoutSteps currentStep={checkoutStepNum} />}
           {!isCheckout && (
             <FlowHeading
               title={stepLabel}
@@ -2162,11 +2099,15 @@ export function StorefrontFlow({
                             </span>
                           )}
                         </div>
-                        <small className="sf-cart-stock is-in">
-                          {product.stockQuantity == null || product.stockQuantity <= 0
+                        <small
+                          className={`sf-cart-stock ${product.stockQuantity === 0 ? 'is-out' : 'is-in'}`}
+                        >
+                          {product.stockQuantity === 0
+                            ? 'Out of stock'
+                            : product.stockQuantity == null
                             ? 'In Stock'
                             : product.stockQuantity <= 5
-                            ? `Only ${product.stockQuantity} left`
+                            ? `Only ${Math.max(0, product.stockQuantity)} left`
                             : 'In Stock'}
                         </small>
                       </div>
@@ -2183,7 +2124,7 @@ export function StorefrontFlow({
                           <button
                             type="button"
                             aria-label={`Decrease ${product.name} quantity`}
-                            onClick={() => adjustQuantity(product.id, -1)}
+                            onClick={() => updateQuantity(product.id, quantity - 1)}
                           >
                             −
                           </button>
@@ -2194,10 +2135,9 @@ export function StorefrontFlow({
                             disabled={
                               product.stockQuantity !== null &&
                               product.stockQuantity !== undefined &&
-                              product.stockQuantity > 0 &&
                               quantity >= product.stockQuantity
                             }
-                            onClick={() => adjustQuantity(product.id, 1)}
+                            onClick={() => updateQuantity(product.id, quantity + 1)}
                           >
                             +
                           </button>
@@ -2356,7 +2296,8 @@ export function StorefrontFlow({
       <>
         <CheckoutTopBar
           title="Delivery details"
-          stepLabel="Step 1 of 3"
+          theme={theme}
+          onToggleTheme={onToggleTheme}
           onBack={() => {
             const backTarget = checkoutReturnToSummary ? 'checkout/review' : 'cart';
             setCheckoutReturnToSummary(false);
@@ -2364,7 +2305,6 @@ export function StorefrontFlow({
           }}
         />
         <section className="sf-flow sf-flow-compact sf-checkout-page-flow">
-          <CheckoutSteps currentStep={1} />
           {renderOfflineBanner()}
 
           <div className="sf-choice-grid" role="tablist" aria-label="Delivery method">
@@ -2834,7 +2774,8 @@ export function StorefrontFlow({
       <>
         <CheckoutTopBar
           title="Select payment"
-          stepLabel="Step 2 of 3"
+          theme={theme}
+          onToggleTheme={onToggleTheme}
           onBack={() => {
             const backTarget = checkoutReturnToSummary ? 'checkout/review' : 'checkout/delivery';
             setCheckoutReturnToSummary(false);
@@ -2842,15 +2783,6 @@ export function StorefrontFlow({
           }}
         />
         <section className="sf-flow sf-flow-compact sf-place-order-flow sf-select-payment-flow">
-          <CheckoutSteps
-            currentStep={2}
-            onSelectStep={(step) => {
-              if (step === 1) {
-                setCheckoutReturnToSummary(false);
-                onNavigate('checkout/delivery');
-              }
-            }}
-          />
           {renderOfflineBanner()}
 
           <div className="sf-two-col sf-review-layout">
@@ -3103,28 +3035,20 @@ export function StorefrontFlow({
         : paymentMethod === 'card'
         ? 'Loading card fields…'
         : 'Requesting M-PESA…'
-      : paymentMethod === 'delivery'
-      ? 'Place order'
-      : `Pay ${formatKes(total)}`;
+      : 'Confirm order';
 
     return (
       <>
         <CheckoutTopBar
           title="Place your order"
-          stepLabel="Step 3 of 3"
+          theme={theme}
+          onToggleTheme={onToggleTheme}
           onBack={() => {
             setCheckoutReturnToSummary(false);
-            onNavigate('checkout/payment');
+            onNavigate('cart');
           }}
         />
         <section className="sf-flow sf-flow-compact sf-place-order-flow">
-          <CheckoutSteps
-            currentStep={3}
-            onSelectStep={(step) => {
-              setCheckoutReturnToSummary(true);
-              onNavigate(step === 1 ? 'checkout/delivery' : 'checkout/payment');
-            }}
-          />
           <p className="sf-checkout-terms-strip">
             By proceeding, you are automatically accepting the{' '}
             <button
@@ -3431,7 +3355,7 @@ export function StorefrontFlow({
     if (!activeOrder)
       return (
         <>
-          <CheckoutTopBar title="Payment status" onBack={() => onNavigate('cart')} />
+          <CheckoutTopBar title="Payment status" theme={theme} onToggleTheme={onToggleTheme} onBack={() => onNavigate('cart')} />
           <section className="sf-flow sf-flow-compact sf-poll-flow">
             <div className="sf-panel sf-poll-hero">
               <div className="sf-poll-ring-wrap">
@@ -3464,7 +3388,7 @@ export function StorefrontFlow({
 
     return (
       <>
-        <CheckoutTopBar title="Payment confirmation" onBack={() => onNavigate('orders')} />
+        <CheckoutTopBar title="Payment confirmation" theme={theme} onToggleTheme={onToggleTheme} onBack={() => onNavigate('orders')} />
         <section className="sf-flow sf-flow-compact sf-poll-flow">
           <article className={`sf-panel sf-poll-hero ${paymentSucceeded ? 'is-success' : paymentTerminal || paymentPollAuthError ? 'is-error' : 'is-waiting'}`}>
             <div className="sf-poll-top-row">
@@ -3772,7 +3696,7 @@ export function StorefrontFlow({
     if (!activeOrder) {
       return (
         <>
-          <CheckoutTopBar title="Order confirmed" onBack={() => onNavigate('store')} />
+          <CheckoutTopBar title="Order confirmed" theme={theme} onToggleTheme={onToggleTheme} onBack={() => onNavigate('store')} />
           <div className="sf-flow">
             <div className="sf-state-box">
               <h2>No preview order yet</h2>
@@ -3787,7 +3711,7 @@ export function StorefrontFlow({
 
     return (
       <>
-        <CheckoutTopBar title="Order confirmed" onBack={() => onNavigate('store')} />
+        <CheckoutTopBar title="Order confirmed" theme={theme} onToggleTheme={onToggleTheme} onBack={() => onNavigate('store')} />
         <section className="sf-flow">
         <div className="sf-panel" style={{ marginBottom: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
@@ -4658,17 +4582,6 @@ export function StorefrontFlow({
                             ? 'Check payment / retry if failed'
                             : 'Retry M-PESA payment'}
                         </button>
-                        {activeOrder.paymentMethod !== 'card' && (
-                          <button
-                            type="button"
-                            className="sf-btn sf-btn-ghost"
-                            style={{ fontSize: 12.5 }}
-                            onClick={() => void retryActiveOrderWithCard()}
-                            disabled={retryingOrder}
-                          >
-                            {retryingOrder ? 'Opening card payment…' : 'Switch to bank card'}
-                          </button>
-                        )}
                         {activeOrder.paymentMethod === 'card' && (
                           <button
                             type="button"

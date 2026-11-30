@@ -23,3 +23,31 @@ export function getDb(): any {
   }
   return async () => [];
 }
+
+let runtimeSchemaPromise: Promise<void> | null = null;
+
+export function ensureRuntimeSchema(sql: any): Promise<void> {
+  if (!hasDatabaseConfig()) return Promise.resolve();
+  if (!runtimeSchemaPromise) {
+    runtimeSchemaPromise = (async () => {
+      await sql`ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS cash_on_delivery_enabled boolean NOT NULL DEFAULT false`;
+      await sql`ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS cash_on_pickup_enabled boolean NOT NULL DEFAULT false`;
+      await sql`CREATE TABLE IF NOT EXISTS public.tenant_email_configs (tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,encrypted_config jsonb NOT NULL,from_email text NOT NULL,reply_to_email text NOT NULL,notification_email text,enabled boolean NOT NULL DEFAULT true,updated_at timestamptz NOT NULL DEFAULT now())`;
+      await sql`ALTER TABLE public.tenant_email_configs ADD COLUMN IF NOT EXISTS notification_email text`;
+      await sql`CREATE INDEX IF NOT EXISTS products_tenant_active_created_idx ON public.products (tenant_id, is_active, created_at DESC, id DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS products_tenant_created_idx ON public.products (tenant_id, created_at DESC, id DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS products_tenant_sku_idx ON public.products (tenant_id, sku) WHERE sku IS NOT NULL`;
+      await sql`CREATE INDEX IF NOT EXISTS products_tenant_lower_name_idx ON public.products (tenant_id, lower(btrim(name)))`;
+      try {
+        await sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`;
+        await sql`CREATE INDEX IF NOT EXISTS products_search_trgm_idx ON public.products USING gin ((name || ' ' || COALESCE(sku, '') || ' ' || COALESCE(metadata->>'category', '') || ' ' || COALESCE(metadata->>'parent_category', '')) gin_trgm_ops)`;
+      } catch {
+        // Ignore extension privilege limits on managed roles
+      }
+    })().catch((err) => {
+      runtimeSchemaPromise = null;
+      throw err;
+    });
+  }
+  return runtimeSchemaPromise;
+}

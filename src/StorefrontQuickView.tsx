@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Heart, ShieldCheck, Star, X } from 'lucide-react';
-import { fallbackProductImage, type LiveProduct } from './StorefrontProductDetail';
+import { type LiveProduct } from './storefrontMedia';
+import { StorefrontImage } from './StorefrontImage';
 
 export function StorefrontQuickView({
   product,
@@ -56,7 +57,7 @@ export function StorefrontQuickView({
   if (!product) return null;
 
   const images = (product.images?.length ? product.images : [product.imageUrl || '']).filter(Boolean);
-  const activeImage = images[imageIndex] || fallbackProductImage(product.name);
+  const activeImage = images[imageIndex] || '';
   const outOfStock = maxAdd <= 0;
 
   return (
@@ -80,14 +81,13 @@ export function StorefrontQuickView({
         <div className="sf-qv-grid">
           <div className="sf-qv-gallery">
             <div className="sf-qv-stage">
-              <img
+              <StorefrontImage
                 src={activeImage}
                 alt={product.name}
-                decoding="async"
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  e.currentTarget.src = fallbackProductImage(product.name);
-                }}
+                preferredWidth={640}
+                responsiveWidths={[360, 540, 720]}
+                sizes="(max-width: 767px) 92vw, 440px"
+                eager
               />
               {images.length > 1 && (
                 <>
@@ -120,7 +120,14 @@ export function StorefrontQuickView({
                     aria-label={`View image ${idx + 1}`}
                     onClick={() => setImageIndex(idx)}
                   >
-                    <img src={src} alt="" loading="lazy" decoding="async" />
+                    <StorefrontImage
+                      src={src}
+                      alt={`${product.name} view ${idx + 1}`}
+                      fallbackLabel={product.name}
+                      preferredWidth={180}
+                      responsiveWidths={[120, 180, 240]}
+                      sizes="80px"
+                    />
                   </button>
                 ))}
               </div>

@@ -1,8 +1,7 @@
 import crypto from 'node:crypto';
-import { getDb, hasDatabaseConfig } from '../server/db.js';
+import { ensureRuntimeSchema, getDb, hasDatabaseConfig } from '../server/db.js';
 import { quoteUsdInKes, initializeCentralPaystack, getSellerPaystackCredentials, getCentralPaystackCredentials, extractPaystackFailureReason, logPaymentCallbackFailure, sanitizeReturnOrigin, resolveTenantPaystackCallbackUrl } from '../server/paystack.js';
 import { sendTransactionalEmail, sendTenantTransactionalEmail, sendUsingResendConfig, brandedEmail, encryptTenantEmailConfig, decryptTenantEmailConfig, escapeEmailHtml } from '../server/email.js';
-import { fetchTenantDedupIndex, insertBulkProducts, partitionBulkDuplicates, validateAndNormalizeBulkRows } from '../server/bulkImport.js';
 
 // Keep a stack trace for legacy URL parser warnings so the originating dependency
 // can be identified and upgraded instead of hiding the warning.
@@ -72,7 +71,7 @@ async function notifyBuyer(sql:any,tenantId:string,buyerPhone:string,orderId:str
  const inserted=await sql`INSERT INTO public.buyer_notifications(tenant_id,buyer_phone,order_id,complaint_id,notification_type,title,detail) VALUES(${tenantId},${buyerPhone},${orderId},${complaintId},${type},${title},${detail}) RETURNING id`;
  if(type==='chat_message'&&orderId){
   try{
-   await sql`ALTER TABLE public.tenant_email_configs ADD COLUMN IF NOT EXISTS notification_email text`;
+   await ensureRuntimeSchema(sql);
    const rows=await sql`SELECT o.order_number,o.customer_name,o.customer_email,t.name AS shop_name,COALESCE(NULLIF(ec.notification_email,''),NULLIF(u.email,'')) AS seller_email FROM public.orders o JOIN public.tenants t ON t.id=o.tenant_id LEFT JOIN public.users u ON u.id=t.created_by LEFT JOIN public.tenant_email_configs ec ON ec.tenant_id=t.id AND ec.enabled=true WHERE o.id=${orderId} AND o.tenant_id=${tenantId} LIMIT 1`;
    const order=rows[0];
    if(order?.customer_email){
@@ -131,8 +130,7 @@ async function reconcilePaymentJob(sql:any,jobId:string){
   const claimed=Number(result[0]?.claimed||0)>0;
   if(claimed){
    try{
-    await sql`CREATE TABLE IF NOT EXISTS public.tenant_email_configs (tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,encrypted_config jsonb NOT NULL,from_email text NOT NULL,reply_to_email text NOT NULL,notification_email text,enabled boolean NOT NULL DEFAULT true,updated_at timestamptz NOT NULL DEFAULT now())`;
-    await sql`ALTER TABLE public.tenant_email_configs ADD COLUMN IF NOT EXISTS notification_email text`;
+    await ensureRuntimeSchema(sql);
     const details=await sql`SELECT j.tenant_id,j.order_id,o.order_number,o.customer_name,o.customer_email,o.total_minor,p.provider_receipt,t.name AS shop_name,t.slug AS shop_slug,COALESCE(NULLIF(ec.notification_email,''),NULLIF(u.email,''),NULLIF(ec.reply_to_email,'')) AS seller_email FROM public.payment_reconciliation_jobs j JOIN public.orders o ON o.id=j.order_id AND o.tenant_id=j.tenant_id JOIN public.payments p ON p.id=j.payment_id AND p.tenant_id=j.tenant_id JOIN public.tenants t ON t.id=j.tenant_id LEFT JOIN public.users u ON u.id=t.created_by LEFT JOIN public.tenant_email_configs ec ON ec.tenant_id=t.id AND ec.enabled=true WHERE j.id=${jobId} LIMIT 1`;
     const order=details[0];
     const name=String(order?.customer_name||'Customer'),shop=String(order?.shop_name||'the shop'),number=String(order?.order_number||''),amount=(Number(order?.total_minor||0)/100).toLocaleString('en-KE',{style:'currency',currency:'KES'}),receipt=String(order?.provider_receipt||''),emailItems=await orderEmailItems(sql,String(order.tenant_id||''),String(order.order_id||'')),shopSlug=String(order?.shop_slug||'');
@@ -209,13 +207,40 @@ function hmac(key:any,value:string,encoding?:any){return crypto.createHmac('sha2
 export function storageUrl(key:string,method:'PUT'|'GET',mime='application/octet-stream'){
  const endpoint=storageEnv('AWS_ENDPOINT_URL_S3'),access=storageEnv('AWS_ACCESS_KEY_ID'),secret=storageEnv('AWS_SECRET_ACCESS_KEY'),configuredRegion=storageEnv('AWS_REGION'),bucket=storageEnv('NEON_STORAGE_BUCKET')||'documents';
  if(!endpoint||!access||!secret)throw Error('ATTACHMENT_STORAGE_CONFIG');
- const host=new URL(endpoint).host,endpointRegion=host.match(/\.([a-z]{2}-[a-z]+-\d)\.aws\.neon\.tech$/)?.[1],region=endpointRegion||configuredRegion||'us-east-2',now=new Date(),amz=now.toISOString().slice(0,19).replace(/[-:T]/g,'')+'Z',day=amz.slice(0,8),scope=day+'/'+region+'/s3/aws4_request',path='/'+bucket+'/'+key.split('/').map(awsEncode).join('/');
- const params:any={'X-Amz-Algorithm':'AWS4-HMAC-SHA256','X-Amz-Credential':access+'/'+scope,'X-Amz-Date':amz,'X-Amz-Expires':'300','X-Amz-SignedHeaders':'host'};
+ const host=new URL(endpoint).host,endpointRegion=host.match(/\.([a-z]{2}-[a-z]+-\d)\.aws\.neon\.tech$/)?.[1],region=endpointRegion||configuredRegion||'us-east-2',bucketTime=method==='GET'?Math.floor(Date.now()/600000)*600000:Date.now(),now=new Date(bucketTime),amz=now.toISOString().slice(0,19).replace(/[-:T]/g,'')+'Z',day=amz.slice(0,8),scope=day+'/'+region+'/s3/aws4_request',path='/'+bucket+'/'+key.split('/').map(awsEncode).join('/');
+ const params:any={'X-Amz-Algorithm':'AWS4-HMAC-SHA256','X-Amz-Credential':access+'/'+scope,'X-Amz-Date':amz,'X-Amz-Expires':method==='GET'?'3600':'300','X-Amz-SignedHeaders':'host'};
  const canonicalQuery=Object.keys(params).sort().map(k=>awsEncode(k)+'='+awsEncode(params[k])).join('&');
  const canonical=[method,path,canonicalQuery,'host:'+host+'\n','host','UNSIGNED-PAYLOAD'].join('\n');
  const toSign=['AWS4-HMAC-SHA256',amz,scope,crypto.createHash('sha256').update(canonical).digest('hex')].join('\n');
-const kDate=hmac('AWS4'+secret,day),kRegion=hmac(kDate,region),kService=hmac(kRegion,'s3'),kSigning=hmac(kService,'aws4_request'),signature=hmac(kSigning,toSign,'hex');
+ const kDate=hmac('AWS4'+secret,day),kRegion=hmac(kDate,region),kService=hmac(kRegion,'s3'),kSigning=hmac(kService,'aws4_request'),signature=hmac(kSigning,toSign,'hex');
  return endpoint.replace(/\/$/,'')+path+'?'+canonicalQuery+'&X-Amz-Signature='+signature;
+}
+function resolveMediaUrl(value:string){
+ const raw=String(value||'').trim();
+ if(!raw)return '';
+ try{
+  if(raw.startsWith('neon-object:'))return storageUrl(raw.slice(12),'GET');
+  if(raw.startsWith('s3://'))return storageUrl(raw.slice(5).replace(/^documents\//,''),'GET');
+ }catch{
+  return '';
+ }
+ return raw;
+}
+function normalizeTenantMediaRef(value:string,tenantId:string){
+ const raw=String(value||'').trim();
+ if(!raw)return '';
+ if(raw.startsWith('neon-object:'))return raw;
+ try{
+  const endpoint=storageEnv('AWS_ENDPOINT_URL_S3'),bucket=storageEnv('NEON_STORAGE_BUCKET')||'documents';
+  if(endpoint&&raw.includes('X-Amz-Signature=')){
+   const parsed=new URL(raw),endpointUrl=new URL(endpoint),basePath=endpointUrl.pathname.replace(/\/$/,''),bucketPrefix=basePath+'/'+bucket+'/',prefix=bucketPrefix+tenantId+'/';
+   if(parsed.host===endpointUrl.host&&parsed.pathname.startsWith(prefix)){
+    const key=decodeURIComponent(parsed.pathname.slice(bucketPrefix.length));
+    if(key.startsWith(tenantId+'/'))return 'neon-object:'+key;
+   }
+  }
+ }catch{}
+ return raw;
 }
 function safeFileName(s:string){return s.replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,120)||'attachment'}
 function validFileSignature(bytes:Buffer,mime:string){
@@ -265,10 +290,7 @@ function productOut(p:any,includeMetadata=false){
  const raw=Array.isArray(p.images)?p.images:[];
  const images=raw.map((item:any)=>{
   const value=typeof item==='string'?item:String(item?.url||item?.src||item?.publicUrl||item?.public_url||item?.key||item?.path||'');
-  if(!value)return '';
-  if(value.startsWith('neon-object:'))return storageUrl(value.slice(12),'GET');
-  if(value.startsWith('s3://'))return storageUrl(value.slice(5).replace(/^documents\//,''),'GET');
-  return value;
+  return resolveMediaUrl(value);
  }).filter(Boolean);
  return {id:p.id,name:p.name,description:p.description,images,imageUrl:images[0]||'',category:String(p.metadata?.category||(p.product_type==='data_bundle'?'Data bundles':p.product_type==='digital'?'Digital products':'Shop products')),parentCategory:String(p.metadata?.parent_category||''),spotlight:Boolean(p.metadata?.spotlight),testProduct:Boolean(p.metadata?.test_product),type:p.product_type,price:Number(p.price_minor)/100,currency:p.currency,stockQuantity:p.stock_quantity,active:p.is_active,sku:p.sku||'',ratingAverage:Number(p.rating_average||0),ratingCount:Number(p.rating_count||0),...(includeMetadata?{metadata:p.metadata||{}}:{})};
 }
@@ -595,7 +617,7 @@ export default async function handler(req:any,res:any){
      return send(res,200,{ResultCode:0,ResultDesc:'Subscription payment verified and activated'});
     }
     await sql`SELECT public.consume_inventory_reservations(${p.id})`;
-    const settlement=await sql`WITH wanted AS (SELECT product_id,SUM(quantity)::integer AS quantity FROM public.order_items WHERE tenant_id=${p.tenant_id} AND order_id=${p.order_id} AND product_id IS NOT NULL GROUP BY product_id), payment_mark AS (UPDATE public.payments SET status='succeeded',provider_receipt=${receipt},provider_result=(COALESCE(provider_result,'{}'::jsonb)||${JSON.stringify({callback:cb,callbackResultCode:resultCode})}::jsonb),verified_at=now(),updated_at=now() WHERE id=${p.id} AND status IN ('initiated','pending') RETURNING id,tenant_id,order_id), stock_update AS (UPDATE public.products pr SET stock_quantity=CASE WHEN pr.stock_quantity IS NULL OR pr.stock_quantity<=0 THEN pr.stock_quantity ELSE GREATEST(0,pr.stock_quantity-w.quantity) END,updated_at=now() FROM wanted w,payment_mark pm WHERE pr.id=w.product_id AND pr.tenant_id=${p.tenant_id} AND NOT EXISTS (SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=pm.id) RETURNING pr.id), inventory_finalize AS (UPDATE public.payments p2 SET provider_result=p2.provider_result||jsonb_build_object('inventoryApplied',(EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id AND ir.status='consumed') OR ((SELECT COUNT(*) FROM stock_update)=(SELECT COUNT(*) FROM wanted) AND NOT EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id))),'inventoryIssue',CASE WHEN EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id) AND NOT EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id AND ir.status='consumed') THEN 'Payment confirmed after stock reservation was released. Seller review required.' WHEN (SELECT COUNT(*) FROM stock_update)=(SELECT COUNT(*) FROM wanted) THEN NULL ELSE 'Payment confirmed, but stock changed during checkout. Seller review required.' END),updated_at=now() FROM payment_mark pm WHERE p2.id=pm.id RETURNING p2.id,p2.tenant_id,p2.order_id), queued AS (INSERT INTO public.payment_reconciliation_jobs(payment_id,tenant_id,order_id,status) SELECT id,tenant_id,order_id,'pending' FROM inventory_finalize ON CONFLICT(payment_id) DO NOTHING RETURNING id) SELECT (SELECT COUNT(*) FROM wanted)::integer AS wanted_count,(SELECT COUNT(*) FROM inventory_finalize)::integer AS payment_count,(SELECT COUNT(*) FROM stock_update)::integer AS stock_count,(SELECT COUNT(*) FROM queued)::integer AS queued_count`;
+    const settlement=await sql`WITH wanted AS (SELECT product_id,SUM(quantity)::integer AS quantity FROM public.order_items WHERE tenant_id=${p.tenant_id} AND order_id=${p.order_id} AND product_id IS NOT NULL GROUP BY product_id), payment_mark AS (UPDATE public.payments SET status='succeeded',provider_receipt=${receipt},provider_result=(COALESCE(provider_result,'{}'::jsonb)||${JSON.stringify({callback:cb,callbackResultCode:resultCode})}::jsonb),verified_at=now(),updated_at=now() WHERE id=${p.id} AND status IN ('initiated','pending') RETURNING id,tenant_id,order_id), stock_update AS (UPDATE public.products pr SET stock_quantity=CASE WHEN pr.stock_quantity IS NULL THEN NULL ELSE pr.stock_quantity-w.quantity END,updated_at=now() FROM wanted w,payment_mark pm WHERE pr.id=w.product_id AND pr.tenant_id=${p.tenant_id} AND (pr.stock_quantity IS NULL OR pr.stock_quantity>=w.quantity) AND NOT EXISTS (SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=pm.id) RETURNING pr.id), inventory_finalize AS (UPDATE public.payments p2 SET provider_result=p2.provider_result||jsonb_build_object('inventoryApplied',(EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id AND ir.status='consumed') OR ((SELECT COUNT(*) FROM stock_update)=(SELECT COUNT(*) FROM wanted) AND NOT EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id))),'inventoryIssue',CASE WHEN EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id) AND NOT EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id AND ir.status='consumed') THEN 'Payment confirmed after stock reservation was released. Seller review required.' WHEN (SELECT COUNT(*) FROM stock_update)=(SELECT COUNT(*) FROM wanted) THEN NULL ELSE 'Payment confirmed, but stock changed during checkout. Seller review required.' END),updated_at=now() FROM payment_mark pm WHERE p2.id=pm.id RETURNING p2.id,p2.tenant_id,p2.order_id), queued AS (INSERT INTO public.payment_reconciliation_jobs(payment_id,tenant_id,order_id,status) SELECT id,tenant_id,order_id,'pending' FROM inventory_finalize ON CONFLICT(payment_id) DO NOTHING RETURNING id) SELECT (SELECT COUNT(*) FROM wanted)::integer AS wanted_count,(SELECT COUNT(*) FROM inventory_finalize)::integer AS payment_count,(SELECT COUNT(*) FROM stock_update)::integer AS stock_count,(SELECT COUNT(*) FROM queued)::integer AS queued_count`;
     if(Number(settlement[0]?.payment_count||0)===0)return send(res,200,{ResultCode:0,ResultDesc:'Already processed'});if(Number(settlement[0]?.stock_count||0)!==Number(settlement[0]?.wanted_count||0))console.error('Verified payment needs seller inventory review',{orderId:p.order_id,tenantId:p.tenant_id});
     const jobRows=await sql`SELECT id FROM public.payment_reconciliation_jobs WHERE payment_id=${p.id} LIMIT 1`;if(jobRows.length){try{await reconcilePaymentJob(sql,String(jobRows[0].id));}catch(reconcileError:any){console.error('Verified payment queued for later reconciliation',{paymentId:p.id,error:String(reconcileError?.message||reconcileError)});}}
    }catch(err:any){console.error('Daraja callback verification failed',err?.message||err);return send(res,503,{ResultCode:1,ResultDesc:'Payment verification is temporarily unavailable. Retry required.'});}
@@ -763,7 +785,7 @@ export default async function handler(req:any,res:any){
        return send(res,200,{orderId,paymentStatus:'pending',terminal:false,queryAvailable:true,message:'Paystack confirmation requires additional verification.'});
       }
       await sql`SELECT public.consume_inventory_reservations(${payment.id})`;
-      const settlement=await sql`WITH wanted AS (SELECT product_id,SUM(quantity)::integer AS quantity FROM public.order_items WHERE tenant_id=${tenantId} AND order_id=${orderId} AND product_id IS NOT NULL GROUP BY product_id), payment_mark AS (UPDATE public.payments SET status='succeeded',provider_receipt=${String(tx.id||payment.provider_reference)},verified_at=now(),provider_result=COALESCE(provider_result,'{}'::jsonb)||${JSON.stringify({paystack:{reference:payment.provider_reference,channel:tx.channel||null,paidAt:tx.paid_at||null},statusQuerySettlement:true})}::jsonb,updated_at=now() WHERE id=${payment.id} AND tenant_id=${tenantId} AND status IN ('initiated','pending') RETURNING id,tenant_id,order_id), stock_update AS (UPDATE public.products pr SET stock_quantity=CASE WHEN pr.stock_quantity IS NULL OR pr.stock_quantity<=0 THEN pr.stock_quantity ELSE GREATEST(0,pr.stock_quantity-w.quantity) END,updated_at=now() FROM wanted w,payment_mark pm WHERE pr.id=w.product_id AND pr.tenant_id=${tenantId} AND NOT EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=pm.id) RETURNING pr.id), inventory_finalize AS (UPDATE public.payments p2 SET provider_result=p2.provider_result||jsonb_build_object('inventoryApplied',(EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id AND ir.status='consumed') OR ((SELECT COUNT(*) FROM stock_update)=(SELECT COUNT(*) FROM wanted) AND NOT EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id))),'inventoryIssue',CASE WHEN EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id) AND NOT EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id AND ir.status='consumed') THEN 'Payment confirmed after stock reservation was released. Seller review required.' WHEN (SELECT COUNT(*) FROM stock_update)=(SELECT COUNT(*) FROM wanted) THEN NULL ELSE 'Payment confirmed, but stock changed during checkout. Seller review required.' END),updated_at=now() FROM payment_mark pm WHERE p2.id=pm.id RETURNING p2.id,p2.tenant_id,p2.order_id), queued AS (INSERT INTO public.payment_reconciliation_jobs(payment_id,tenant_id,order_id,status) SELECT id,tenant_id,order_id,'pending' FROM inventory_finalize ON CONFLICT(payment_id) DO NOTHING RETURNING id) SELECT (SELECT COUNT(*) FROM payment_mark)::int AS payment_count,(SELECT COUNT(*) FROM queued)::int AS queued_count,(SELECT COUNT(*) FROM wanted)::int AS wanted_count,(SELECT COUNT(*) FROM stock_update)::int AS stock_count`;
+      const settlement=await sql`WITH wanted AS (SELECT product_id,SUM(quantity)::integer AS quantity FROM public.order_items WHERE tenant_id=${tenantId} AND order_id=${orderId} AND product_id IS NOT NULL GROUP BY product_id), payment_mark AS (UPDATE public.payments SET status='succeeded',provider_receipt=${String(tx.id||payment.provider_reference)},verified_at=now(),provider_result=COALESCE(provider_result,'{}'::jsonb)||${JSON.stringify({paystack:{reference:payment.provider_reference,channel:tx.channel||null,paidAt:tx.paid_at||null},statusQuerySettlement:true})}::jsonb,updated_at=now() WHERE id=${payment.id} AND tenant_id=${tenantId} AND status IN ('initiated','pending') RETURNING id,tenant_id,order_id), stock_update AS (UPDATE public.products pr SET stock_quantity=CASE WHEN pr.stock_quantity IS NULL THEN NULL ELSE pr.stock_quantity-w.quantity END,updated_at=now() FROM wanted w,payment_mark pm WHERE pr.id=w.product_id AND pr.tenant_id=${tenantId} AND (pr.stock_quantity IS NULL OR pr.stock_quantity>=w.quantity) AND NOT EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=pm.id) RETURNING pr.id), inventory_finalize AS (UPDATE public.payments p2 SET provider_result=p2.provider_result||jsonb_build_object('inventoryApplied',(EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id AND ir.status='consumed') OR ((SELECT COUNT(*) FROM stock_update)=(SELECT COUNT(*) FROM wanted) AND NOT EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id))),'inventoryIssue',CASE WHEN EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id) AND NOT EXISTS(SELECT 1 FROM public.inventory_reservations ir WHERE ir.payment_id=p2.id AND ir.status='consumed') THEN 'Payment confirmed after stock reservation was released. Seller review required.' WHEN (SELECT COUNT(*) FROM stock_update)=(SELECT COUNT(*) FROM wanted) THEN NULL ELSE 'Payment confirmed, but stock changed during checkout. Seller review required.' END),updated_at=now() FROM payment_mark pm WHERE p2.id=pm.id RETURNING p2.id,p2.tenant_id,p2.order_id), queued AS (INSERT INTO public.payment_reconciliation_jobs(payment_id,tenant_id,order_id,status) SELECT id,tenant_id,order_id,'pending' FROM inventory_finalize ON CONFLICT(payment_id) DO NOTHING RETURNING id) SELECT (SELECT COUNT(*) FROM payment_mark)::int AS payment_count,(SELECT COUNT(*) FROM queued)::int AS queued_count,(SELECT COUNT(*) FROM wanted)::int AS wanted_count,(SELECT COUNT(*) FROM stock_update)::int AS stock_count`;
       if(Number(settlement[0]?.payment_count||0)>0&&Number(settlement[0]?.stock_count||0)!==Number(settlement[0]?.wanted_count||0))console.error('Status-query verified Paystack payment requires inventory review',{paymentId:payment.id,orderId});
       return send(res,200,{orderId,paymentStatus:'succeeded',receipt:String(tx.id||payment.provider_reference),terminal:true,providerResponded:true,message:'Paystack payment verified and order payment confirmed.'});
      }
@@ -1125,7 +1147,7 @@ export default async function handler(req:any,res:any){
    const tenantId=shops[0].id,ids=items.map((x:any)=>String(x.id||'')).filter(Boolean);
    const ps=await sql`SELECT id,name,price_minor,stock_quantity FROM public.products WHERE tenant_id=${tenantId} AND is_active=true AND id=ANY(${ids}::uuid[])`;
    if(ps.length!==new Set(ids).size)return send(res,400,{error:'One or more products are no longer available.'});
-   let total=0;const lines=ps.map((p:any)=>{const qty=Math.max(1,Math.min(99,Math.floor(Number(items.find((x:any)=>x.id===p.id)?.quantity)||1)));const line=Number(p.price_minor)*qty;total+=line;return {p,qty,line};});
+   let total=0;const lines=ps.map((p:any)=>{const qty=Math.max(1,Math.min(99,Math.floor(Number(items.find((x:any)=>x.id===p.id)?.quantity)||1)));if(p.stock_quantity!==null&&p.stock_quantity<qty)throw Error('OUT_OF_STOCK');const line=Number(p.price_minor)*qty;total+=line;return {p,qty,line};});
    if(total<=0)return send(res,400,{error:'Order total must be greater than zero.'});
    const couponCode=String(b.couponCode||'').trim().toUpperCase();let discountMinor=0;
    if(couponCode){const coupons=await sql`SELECT id,discount_type,discount_value,minimum_order_minor,max_uses,used_count FROM public.store_coupons WHERE tenant_id=${tenantId} AND code=${couponCode} AND is_active=true AND (starts_at IS NULL OR starts_at<=now()) AND (expires_at IS NULL OR expires_at>now()) LIMIT 1`;if(!coupons.length)return send(res,400,{error:'This coupon is invalid, expired or inactive.'});const cp=coupons[0];if(Number(cp.max_uses||0)>0&&Number(cp.used_count)>=Number(cp.max_uses))return send(res,400,{error:'This coupon has reached its redemption limit.'});if(total<Number(cp.minimum_order_minor||0))return send(res,400,{error:'Your order does not meet this coupon’s minimum spend.'});discountMinor=cp.discount_type==='percentage'?Math.round(total*Number(cp.discount_value)/100):Math.round(Number(cp.discount_value)*100);discountMinor=Math.max(0,Math.min(total,discountMinor));}
@@ -1353,9 +1375,8 @@ export default async function handler(req:any,res:any){
     }
    }
    try{
-    await sql`CREATE TABLE IF NOT EXISTS public.tenant_email_configs (tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,encrypted_config jsonb NOT NULL,from_email text NOT NULL,reply_to_email text NOT NULL,notification_email text,enabled boolean NOT NULL DEFAULT true,updated_at timestamptz NOT NULL DEFAULT now())`;
-     await sql`ALTER TABLE public.tenant_email_configs ADD COLUMN IF NOT EXISTS notification_email text`;
-     const context=await sql`SELECT t.name AS shop_name,t.slug,COALESCE(NULLIF(ec.notification_email,''),NULLIF(u.email,''),NULLIF(ec.reply_to_email,'')) AS seller_email FROM public.tenants t LEFT JOIN public.users u ON u.id=t.created_by LEFT JOIN public.tenant_email_configs ec ON ec.tenant_id=t.id AND ec.enabled=true WHERE t.id=${tenantId} LIMIT 1`;
+    await ensureRuntimeSchema(sql);
+    const context=await sql`SELECT t.name AS shop_name,t.slug,COALESCE(NULLIF(ec.notification_email,''),NULLIF(u.email,''),NULLIF(ec.reply_to_email,'')) AS seller_email FROM public.tenants t LEFT JOIN public.users u ON u.id=t.created_by LEFT JOIN public.tenant_email_configs ec ON ec.tenant_id=t.id AND ec.enabled=true WHERE t.id=${tenantId} LIMIT 1`;
     const shopName=String(context[0]?.shop_name||'the shop'),shopSlug=String(context[0]?.slug||''),safeTotal=(payableTotal/100).toLocaleString('en-KE',{style:'currency',currency:'KES'}),emailItems=await orderEmailItems(sql,tenantId,String(o[0].id));
     if(customerEmail&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)){
      const mail=brandedEmail(shopName,'We received your order','Thank you for your order. We have received your order details and will send another update when the payment status is confirmed.',{'Order number':orderNo,'Order total':safeTotal,'Payment status':'Awaiting M-PESA confirmation'},{items:emailItems,buttonLabel:'View my order',buttonUrl:shopEmailOrderUrl(shopSlug,orderNo)});
@@ -1390,14 +1411,12 @@ export default async function handler(req:any,res:any){
   if(!me)return send(res,401,{error:'Sign in to manage your shop.'});
 
   if(req.method==='GET'&&action==='store-settings'){
-   await sql`ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS cash_on_delivery_enabled boolean NOT NULL DEFAULT false`;
-   await sql`ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS cash_on_pickup_enabled boolean NOT NULL DEFAULT false`;
+   await ensureRuntimeSchema(sql);
    const rows=await sql`SELECT contact_phone,contact_email,terms_and_conditions,privacy_policy,return_policy,delivery_policy,storefront_faqs,delivery_home_fee_minor,delivery_pickup_fee_minor,cash_on_delivery_enabled,cash_on_pickup_enabled FROM public.sites WHERE tenant_id=${me.tenant_id} LIMIT 1`,r=rows[0]||{};
    return send(res,200,{settings:{contactPhone:r.contact_phone||'',contactEmail:r.contact_email||'',termsAndConditions:r.terms_and_conditions||'',privacyPolicy:r.privacy_policy||'',returnPolicy:r.return_policy||'',deliveryPolicy:r.delivery_policy||'',deliveryHomeFee:Number(r.delivery_home_fee_minor||0)/100,deliveryPickupFee:Number(r.delivery_pickup_fee_minor||0)/100,cashOnDeliveryEnabled:!!r.cash_on_delivery_enabled,cashOnPickupEnabled:!!r.cash_on_pickup_enabled,faqs:Array.isArray(r.storefront_faqs)?r.storefront_faqs:[]}});
   }
   if(req.method==='POST'&&action==='store-settings'){
-   await sql`ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS cash_on_delivery_enabled boolean NOT NULL DEFAULT false`;
-   await sql`ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS cash_on_pickup_enabled boolean NOT NULL DEFAULT false`;
+   await ensureRuntimeSchema(sql);
    if(!['owner','admin'].includes(me.role))return send(res,403,{error:'Only the shop owner or admin can update buyer-facing shop policies.'});
    const b=req.body||{},phoneRaw=String(b.contactPhone||'').trim(),contactPhone=phoneRaw?normalizePhone(phoneRaw):'',email=String(b.contactEmail||'').trim().toLowerCase().slice(0,254);
    const terms=String(b.termsAndConditions||'').trim().slice(0,20000),privacy=String(b.privacyPolicy||'').trim().slice(0,20000),returns=String(b.returnPolicy||'').trim().slice(0,12000),delivery=String(b.deliveryPolicy||'').trim().slice(0,12000),homeFee=Number(b.deliveryHomeFee??0),pickupFee=Number(b.deliveryPickupFee??0),faqs=Array.isArray(b.faqs)?b.faqs.slice(0,30).map((x:any)=>({question:String(x?.question||'').trim().slice(0,240),answer:String(x?.answer||'').trim().slice(0,2000)})).filter((x:any)=>x.question.length>=3&&x.answer.length>=3):[];
@@ -1802,14 +1821,17 @@ if(req.method==='POST'&&action==='subscription-paystack'){
   }
   if(req.method==='GET'&&action==='profile'){
    const rows=await sql`SELECT display_name,email,phone,avatar_url FROM public.users WHERE id=${me.user_id} LIMIT 1`;
-   return send(res,200,{profile:{displayName:rows[0]?.display_name||'',email:rows[0]?.email||'',phone:rows[0]?.phone||'',avatarUrl:rows[0]?.avatar_url||''}});
+   return send(res,200,{profile:{displayName:rows[0]?.display_name||'',email:rows[0]?.email||'',phone:rows[0]?.phone||'',avatarUrl:resolveMediaUrl(String(rows[0]?.avatar_url||''))}});
   }
   if(req.method==='POST'&&action==='profile'){
-   const b=req.body||{},name=String(b.displayName||'').trim().slice(0,100),email=String(b.email||'').trim().toLowerCase().slice(0,254),avatar=String(b.avatarUrl||'').trim();
+   const b=req.body||{},name=String(b.displayName||'').trim().slice(0,100),email=String(b.email||'').trim().toLowerCase().slice(0,254),avatar=normalizeTenantMediaRef(String(b.avatarUrl||'').trim(),me.tenant_id);
    if(name.length<2)return send(res,400,{error:'Enter your full name.'});
    if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:'Enter a valid email address.'});
-   if(avatar&&avatar.length>1500000)return send(res,400,{error:'Profile image is too large. Choose an image under 1 MB.'});
-   if(avatar&&!/^https:\/\//.test(avatar)&&!/^data:image\/(png|jpeg|webp);base64,/.test(avatar))return send(res,400,{error:'Use a PNG, JPEG or WebP profile image.'});
+   const isTenantObject=avatar.startsWith('neon-object:'+me.tenant_id+'/avatars/');
+   const isDataUrl=avatar.startsWith('data:image/');
+   if(isDataUrl&&avatar.length>280000)return send(res,400,{error:'Profile image is too large. Choose a smaller image.'});
+   if(avatar&&avatar.length>2048&&!isDataUrl)return send(res,400,{error:'Profile image URL is too long.'});
+   if(avatar&&!isTenantObject&&!/^https:\/\//.test(avatar)&&!/^data:image\/(png|jpeg|webp);base64,/.test(avatar))return send(res,400,{error:'Use a PNG, JPEG or WebP profile image.'});
    await sql`UPDATE public.users SET display_name=${name},email=${email||null},avatar_url=${avatar||null},updated_at=now() WHERE id=${me.user_id}`;
    await audit(sql,me.tenant_id,me.user_id,'profile.updated','user',me.user_id,{name,email:email||null,avatarUpdated:!!avatar});
    return send(res,200,{ok:true});
@@ -1817,55 +1839,333 @@ if(req.method==='POST'&&action==='subscription-paystack'){
 
   if(req.method==='POST'&&action==='settings'){
    if(!['owner','admin'].includes(me.role))return send(res,403,{error:'Only the shop owner or admin can change settings.'});
-   const name=String(req.body?.name||'').trim().slice(0,100),description=String(req.body?.description||'').trim().slice(0,1000),logo=String(req.body?.logoUrl||'').trim(),whatsappRaw=String(req.body?.whatsappNumber||'').trim(),whatsapp=whatsappRaw?normalizePhone(whatsappRaw):'',theme=String(req.body?.theme||'#e47a13').trim().toLowerCase();
+   const name=String(req.body?.name||'').trim().slice(0,100),description=String(req.body?.description||'').trim().slice(0,1000),logo=normalizeTenantMediaRef(String(req.body?.logoUrl||'').trim(),me.tenant_id),whatsappRaw=String(req.body?.whatsappNumber||'').trim(),whatsapp=whatsappRaw?normalizePhone(whatsappRaw):'',theme=String(req.body?.theme||'#e47a13').trim().toLowerCase();
    if(!name)return send(res,400,{error:'Shop name is required.'});
    if(!/^#[0-9a-f]{6}$/i.test(theme))return send(res,400,{error:'Choose a valid six-digit theme colour.'});
    if(whatsappRaw&&!whatsapp)return send(res,400,{error:'Enter a valid Kenyan mobile number, e.g. 0712345678 or +254712345678.'});
-   if(logo.length>1500000)return send(res,400,{error:'Store logo is too large.'});
-   if(logo&&!/^https:\/\//.test(logo)&&!/^data:image\/(png|jpeg|webp);base64,/.test(logo))return send(res,400,{error:'Use a PNG, JPEG or WebP store logo.'});
+   const isTenantObject=logo.startsWith('neon-object:'+me.tenant_id+'/branding/');
+   const isDataUrl=logo.startsWith('data:image/');
+   if(isDataUrl&&logo.length>280000)return send(res,400,{error:'Store logo is too large. Choose a smaller image.'});
+   if(logo&&logo.length>2048&&!isDataUrl)return send(res,400,{error:'Store logo URL is too long.'});
+   if(logo&&!isTenantObject&&!/^https:\/\//.test(logo)&&!/^data:image\/(png|jpeg|webp);base64,/.test(logo))return send(res,400,{error:'Use a PNG, JPEG or WebP store logo.'});
    await sql`UPDATE public.tenants SET name=${name},updated_at=now() WHERE id=${me.tenant_id}`;
    await sql`UPDATE public.sites SET title=${name},description=${description},logo_url=${logo||null},whatsapp_number=${whatsapp||null},contact_phone=${whatsapp||null},storefront_theme=${theme},updated_at=now() WHERE tenant_id=${me.tenant_id}`;
    await audit(sql,me.tenant_id,me.user_id,'shop.settings.updated','shop',me.tenant_id,{name});
    return send(res,200,{ok:true});
   }
+  if(req.method==='GET'&&action==='product-detail'){
+   const id=String(req.query?.id||'').trim();
+   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))return send(res,400,{error:'Valid product ID is required.'});
+   const rows=await sql`SELECT id,name,description,product_type,price_minor,currency,stock_quantity,is_active,sku,images,metadata FROM public.products WHERE id=${id} AND tenant_id=${me.tenant_id} LIMIT 1`;
+   if(!rows.length)return send(res,404,{error:'Product not found.'});
+   return send(res,200,{ok:true,product:productOut(rows[0],true)});
+  }
   if(req.method==='GET'&&action==='products'){
-   const ps=await sql`SELECT id,name,description,product_type,price_minor,currency,stock_quantity,is_active,sku,images,metadata FROM public.products WHERE tenant_id=${me.tenant_id} ORDER BY created_at DESC`;
-   const site=await sql`SELECT logo_url,whatsapp_number,contact_phone,contact_email,storefront_theme FROM public.sites WHERE tenant_id=${me.tenant_id} LIMIT 1`;
-   return send(res,200,{shop:{name:me.shop_name,slug:me.slug,status:me.shop_status||'active',description:me.shop_description||'',logoUrl:site[0]?.logo_url||'',whatsappNumber:site[0]?.contact_phone||site[0]?.whatsapp_number||'',contactPhone:site[0]?.contact_phone||site[0]?.whatsapp_number||'',contactEmail:site[0]?.contact_email||'',theme:/^#[0-9a-f]{6}$/i.test(String(site[0]?.storefront_theme||''))?site[0].storefront_theme:'#e47a13'},products:ps.map((p:any)=>productOut(p,true))});
+   const limit=Math.max(1,Math.min(100,Number(req.query?.limit)||50));
+   const offset=Math.max(0,Number(req.query?.offset)||0);
+   const search=String(req.query?.search||'').trim().slice(0,120);
+   const searchPattern=search?('%'+search+'%'):'';
+   const [ps,summaryRows,lowStockRows,site]=await Promise.all([
+    sql`SELECT id,name,LEFT(COALESCE(description,''),220) AS description,product_type,price_minor,currency,stock_quantity,is_active,sku,
+      CASE WHEN jsonb_typeof(images)='array' AND jsonb_array_length(images)>0 THEN jsonb_build_array(images->0) ELSE '[]'::jsonb END AS images,
+      jsonb_build_object('category',metadata->>'category','parent_category',metadata->>'parent_category','spotlight',metadata->'spotlight','test_product',metadata->'test_product') AS metadata
+      FROM public.products
+      WHERE tenant_id=${me.tenant_id}
+        AND (${search}='' OR name ILIKE ${searchPattern} OR COALESCE(sku,'') ILIKE ${searchPattern} OR COALESCE(metadata->>'category','') ILIKE ${searchPattern})
+      ORDER BY created_at DESC,id DESC
+      LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT
+        COUNT(*)::int AS total_products,
+        COUNT(*) FILTER (WHERE is_active=true)::int AS active_products,
+        COUNT(*) FILTER (WHERE is_active=true AND stock_quantity IS NOT NULL AND stock_quantity<=5)::int AS low_stock_count,
+        COUNT(*) FILTER (WHERE product_type='physical')::int AS physical_count,
+        COUNT(*) FILTER (WHERE product_type='data_bundle')::int AS data_bundle_count,
+        COUNT(*) FILTER (WHERE product_type='digital')::int AS digital_count,
+        COUNT(*) FILTER (WHERE ${search}='' OR name ILIKE ${searchPattern} OR COALESCE(sku,'') ILIKE ${searchPattern} OR COALESCE(metadata->>'category','') ILIKE ${searchPattern})::int AS matching_total
+      FROM public.products
+      WHERE tenant_id=${me.tenant_id}`,
+    sql`SELECT id,name,product_type,price_minor,currency,stock_quantity,is_active,sku,
+        CASE WHEN jsonb_typeof(images)='array' AND jsonb_array_length(images)>0 THEN jsonb_build_array(images->0) ELSE '[]'::jsonb END AS images,
+        jsonb_build_object('category',metadata->>'category') AS metadata
+      FROM public.products
+      WHERE tenant_id=${me.tenant_id} AND is_active=true AND stock_quantity IS NOT NULL AND stock_quantity<=5
+      ORDER BY stock_quantity ASC,created_at DESC
+      LIMIT 5`,
+    sql`SELECT logo_url,whatsapp_number,contact_phone,contact_email,storefront_theme FROM public.sites WHERE tenant_id=${me.tenant_id} LIMIT 1`
+   ]);
+   const sum=summaryRows[0]||{};
+   const mappedProducts=ps.map((p:any)=>productOut(p,true));
+   const matchingTotal=Number(sum.matching_total??mappedProducts.length);
+   const categories=[
+    {name:'Digital products',count:Number(sum.digital_count||0)},
+    {name:'Data bundles',count:Number(sum.data_bundle_count||0)},
+    {name:'Shop products',count:Number(sum.physical_count||0)}
+   ].filter(c=>c.count>0);
+   return send(res,200,{
+    shop:{name:me.shop_name,slug:me.slug,status:me.shop_status||'active',description:me.shop_description||'',logoUrl:resolveMediaUrl(String(site[0]?.logo_url||'')),whatsappNumber:site[0]?.contact_phone||site[0]?.whatsapp_number||'',contactPhone:site[0]?.contact_phone||site[0]?.whatsapp_number||'',contactEmail:site[0]?.contact_email||'',theme:/^#[0-9a-f]{6}$/i.test(String(site[0]?.storefront_theme||''))?site[0].storefront_theme:'#e47a13'},
+    products:mappedProducts,
+    total:matchingTotal,
+    offset,
+    limit,
+    hasMore:offset+mappedProducts.length<matchingTotal,
+    stats:{
+     totalProducts:Number(sum.total_products||0),
+     activeProducts:Number(sum.active_products||0),
+     lowStockCount:Number(sum.low_stock_count||0),
+     categories,
+     lowStockProducts:lowStockRows.map((p:any)=>productOut(p,true))
+    }
+   });
   }
   if(req.method==='GET'&&action==='orders'){
    const os=await sql`SELECT o.id,o.order_number,COALESCE(NULLIF(BTRIM(buyer_profile.display_name),''),o.customer_name) AS customer_name,o.customer_phone,o.total_minor,o.currency,o.status,o.delivery_method,o.delivery_county,o.delivery_sub_county,o.delivery_estate,o.delivery_address,o.delivery_directions,o.pickup_station,o.delivery_status,o.delivery_updated_at,o.created_at,pay.status AS payment_status,pay.provider_receipt,pay.payment_message,COALESCE(json_agg(json_build_object('name',i.product_name,'quantity',i.quantity,'unitPrice',i.unit_price_minor,'lineTotal',i.line_total_minor)) FILTER (WHERE i.id IS NOT NULL),'[]'::json) AS items FROM public.orders o LEFT JOIN public.order_items i ON i.tenant_id=o.tenant_id AND i.order_id=o.id LEFT JOIN LATERAL (SELECT u.display_name FROM public.store_customers sc JOIN public.users u ON u.id=sc.user_id WHERE sc.tenant_id=o.tenant_id AND sc.user_id IS NOT NULL AND right(regexp_replace(sc.phone,'[^0-9]','','g'),9)=right(regexp_replace(o.customer_phone,'[^0-9]','','g'),9) ORDER BY sc.updated_at DESC LIMIT 1) buyer_profile ON true LEFT JOIN LATERAL (SELECT p.status,p.provider_receipt,COALESCE(p.provider_result->>'inventoryIssue',p.provider_result->>'error',p.provider_result->'callback'->'ResultDesc'->>0,p.provider_result->'callback'->'Body'->'stkCallback'->>'ResultDesc') AS payment_message FROM public.payments p WHERE p.tenant_id=o.tenant_id AND p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) pay ON true WHERE o.tenant_id=${me.tenant_id} GROUP BY o.id,buyer_profile.display_name,pay.status,pay.provider_receipt,pay.payment_message ORDER BY o.created_at DESC LIMIT 100`;
    return send(res,200,{orders:os.map((o:any)=>({...o,total:Number(o.total_minor)/100,items:o.items}))});
   }
   if(req.method==='POST'&&action==='product-image-upload'){
-   if(!['owner','admin','editor'].includes(me.role))return send(res,403,{error:'You do not have permission to upload product images.'});
-   const b=req.body||{},name=String(b.fileName||''),mime=String(b.contentType||''),size=Number(b.size||0),ext=(name.split('.').pop()||'').toLowerCase(),allowed=fileTypes[ext];
-   if(!allowed||!['image/jpeg','image/png','image/webp'].includes(mime)||allowed.mime!==mime)return send(res,415,{error:'Use JPG, PNG or WebP product images.'});
-   if(!Number.isSafeInteger(size)||size<1||size>5242880)return send(res,413,{error:'Each product image must be 5 MB or smaller.'});
-   const imageKey=me.tenant_id+'/products/'+crypto.randomUUID()+'-'+safeFileName(name);
-   return send(res,200,{ok:true,imageKey,uploadUrl:storageUrl(imageKey,'PUT',mime),expiresIn:300});
+   const b=req.body||{},kindRaw=String(b.kind||'products').trim().toLowerCase(),kind=['products','branding','avatars'].includes(kindRaw)?kindRaw:'products';
+   if(kind==='products'&&!['owner','admin','editor'].includes(me.role))return send(res,403,{error:'You do not have permission to upload product images.'});
+   if(kind==='branding'&&!['owner','admin'].includes(me.role))return send(res,403,{error:'Only the shop owner or admin can upload store branding.'});
+   const name=String(b.fileName||''),mime=String(b.contentType||''),size=Number(b.size||0),ext=(name.split('.').pop()||'').toLowerCase(),allowed=fileTypes[ext];
+   if(!allowed||!['image/jpeg','image/png','image/webp'].includes(mime)||allowed.mime!==mime)return send(res,415,{error:'Use JPG, PNG or WebP images.'});
+   if(!Number.isSafeInteger(size)||size<1||size>5242880)return send(res,413,{error:'Each image must be 5 MB or smaller.'});
+   const imageKey=me.tenant_id+'/'+kind+'/'+crypto.randomUUID()+'-'+safeFileName(name);
+   try{
+    return send(res,200,{ok:true,imageKey,mediaRef:'neon-object:'+imageKey,previewUrl:storageUrl(imageKey,'GET'),uploadUrl:storageUrl(imageKey,'PUT',mime),expiresIn:300});
+   }catch(err:any){
+    if(err?.message==='ATTACHMENT_STORAGE_CONFIG')return send(res,503,{error:'Object storage is not configured.',fallbackAllowed:true});
+    throw err;
+   }
   }
   if(req.method==='GET'&&action==='products-dedup-index'){
-   const index=await fetchTenantDedupIndex(sql,me.tenant_id);
-   return send(res,200,{ok:true,...index});
+   const rows=await sql`SELECT id,name,sku,price_minor,stock_quantity,is_active,COALESCE(metadata->>'category','') AS category,COALESCE(metadata->>'source_url','') AS source_url FROM public.products WHERE tenant_id=${me.tenant_id} ORDER BY created_at DESC LIMIT 5000`;
+   const skus=Array.from(new Set(rows.map((r:any)=>String(r.sku||'').trim().toLowerCase()).filter(Boolean)));
+   const names=Array.from(new Set(rows.map((r:any)=>String(r.name||'').trim().replace(/\s+/g,' ').toLowerCase()).filter(Boolean)));
+   return send(res,200,{
+    ok:true,
+    total:rows.length,
+    skus,
+    names,
+    items:rows.map((r:any)=>({
+     id:String(r.id),
+     name:String(r.name||''),
+     sku:String(r.sku||''),
+     price:Number(r.price_minor||0)/100,
+     stock:r.stock_quantity===null||r.stock_quantity===undefined?null:Number(r.stock_quantity),
+     isActive:Boolean(r.is_active),
+     category:String(r.category||''),
+     sourceUrl:String(r.source_url||'')
+    }))
+   });
+  }
+  if(req.method==='GET'&&action==='products-export'){
+   const rows=await sql`SELECT id,name,description,product_type,price_minor,stock_quantity,is_active,sku,images,metadata FROM public.products WHERE tenant_id=${me.tenant_id} ORDER BY created_at DESC LIMIT 5000`;
+   if(String(req.query?.format||'').toLowerCase()==='json'){
+    return send(res,200,{ok:true,products:rows.map((p:any)=>productOut(p,true))});
+   }
+   const csvCell=(v:unknown)=>{
+    const s=String(v??'').replace(/\r?\n/g,' ');
+    return /[",]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;
+   };
+   const header=['ID','SKU','Name','Category','Parent Category','Type','Price','Stock','Active','Condition','Brand','Description','Image URL'].join(',');
+   const lines=rows.map((p:any)=>{
+    const imgs=Array.isArray(p.images)?p.images:[];
+    const firstImg=imgs.find((u:any)=>typeof u==='string'&&/^https:\/\//i.test(u))||'';
+    const meta=p.metadata&&typeof p.metadata==='object'?p.metadata:{};
+    return [
+     p.id,
+     p.sku||'',
+     p.name||'',
+     meta.category||'',
+     meta.parent_category||'',
+     p.product_type||'physical',
+     (Number(p.price_minor||0)/100).toFixed(2).replace(/\.00$/,''),
+     p.stock_quantity===null||p.stock_quantity===undefined?'':String(p.stock_quantity),
+     p.is_active?'true':'false',
+     meta.condition||'',
+     meta.brand||'',
+     p.description||'',
+     firstImg
+    ].map(csvCell).join(',');
+   });
+   const csv='\ufeff'+[header,...lines].join('\r\n');
+   res.setHeader('Content-Type','text/csv; charset=utf-8');
+   res.setHeader('Content-Disposition','attachment; filename="dasmarket-inventory.csv"');
+   res.setHeader('Cache-Control','no-store');
+   return res.status(200).send(csv);
   }
   if(req.method==='POST'&&action==='products-bulk'){
    if(!['owner','admin','editor'].includes(me.role))return send(res,403,{error:'You do not have permission to import products.'});
-   const rows=Array.isArray(req.body?.products)?req.body.products:[];if(!rows.length||rows.length>500)return send(res,400,{error:'Import between 1 and 500 products per batch.'});
-   const normalized=validateAndNormalizeBulkRows(rows,me.tenant_id);
-   if(normalized.error)return send(res,400,{error:normalized.error});
-   const skipDuplicates=req.body?.skipDuplicates!==false;
-   const {toInsert,skipped}=skipDuplicates?await partitionBulkDuplicates(sql,me.tenant_id,normalized.items):{toInsert:normalized.items,skipped:[]};
-   if(toInsert.length>0){
-    const capacity=await productCapacity(sql,me.tenant_id,toInsert.length);
-    if(!capacity.ok)return send(res,403,capacity);
+   const rows=Array.isArray(req.body?.products)?req.body.products:[];
+   const rawMode=String(req.body?.importMode||'').trim().toLowerCase();
+   const importMode:'upsert'|'create_only'|'update_only'=rawMode==='upsert'||rawMode==='update_only'||rawMode==='create_only'?rawMode:'create_only';
+   const skipDuplicates=importMode==='create_only'?req.body?.skipDuplicates!==false:true;
+   if(!rows.length||rows.length>500)return send(res,400,{error:'Import between 1 and 500 products per batch.'});
+
+   const uuidRe=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+   const existingRows=await sql`SELECT id,name,description,product_type,price_minor,stock_quantity,sku,images,metadata,is_active FROM public.products WHERE tenant_id=${me.tenant_id}`;
+   const byId=new Map<string,any>();
+   const bySku=new Map<string,any>();
+   const byName=new Map<string,any>();
+   const byUrl=new Map<string,any>();
+   for(const e of existingRows){
+    const idKey=String(e.id||'').toLowerCase();
+    const skuKey=String(e.sku||'').trim().toLowerCase();
+    const nameKey=String(e.name||'').trim().replace(/\s+/g,' ').toLowerCase();
+    const urlKey=String(e.metadata?.source_url||'').trim().toLowerCase();
+    if(idKey)byId.set(idKey,e);
+    if(skuKey&&!bySku.has(skuKey))bySku.set(skuKey,e);
+    if(nameKey&&!byName.has(nameKey))byName.set(nameKey,e);
+    if(urlKey&&!byUrl.has(urlKey))byUrl.set(urlKey,e);
    }
-   const imported=await insertBulkProducts(sql,me.tenant_id,toInsert);
-   await audit(sql,me.tenant_id,me.user_id,'products.bulk_imported','product',null,{imported,skippedDuplicates:skipped.length,totalSubmitted:normalized.items.length});
-   const message=imported>0
-    ?`${imported} new product${imported===1?'':'s'} imported${skipped.length?` · ${skipped.length} duplicate${skipped.length===1?'':'s'} skipped`:''}.`
-    :`0 new products imported · ${skipped.length} duplicate${skipped.length===1?'':'s'} already existed and were skipped.`;
-   return send(res,imported>0?201:200,{ok:true,imported,skippedDuplicates:skipped.length,skippedSamples:skipped.slice(0,25),message});
+
+   const toInsert:any[]=[];
+   const toUpdate:any[]=[];
+   const seenIds=new Set<string>(),seenNames=new Set<string>(),seenSkus=new Set<string>(),seenUrls=new Set<string>();
+   let skipped=0;
+
+   for(let i=0;i<rows.length;i++){
+    const r=rows[i]||{};
+    const rowLabel=String(r.row||i+1);
+    const idRaw=String(r.id||'').trim();
+    if(idRaw&&!uuidRe.test(idRaw))return send(res,400,{error:'Invalid product ID on row '+rowLabel});
+    const nameRaw=String(r.name||r.title||'').trim().slice(0,220);
+    const hasPrice=r.price!==null&&r.price!==undefined&&String(r.price).trim()!=='';
+    const price=hasPrice?Number(r.price):null;
+    if(hasPrice&&(!Number.isFinite(price)||price!<0||price!>100000000))return send(res,400,{error:'Invalid price on row '+rowLabel});
+    const hasStock=r.stock!==null&&r.stock!==undefined&&String(r.stock).trim()!=='';
+    const stock=hasStock?Number(r.stock):null;
+    if(hasStock&&(!Number.isInteger(stock)||stock!<0||stock!>10000000))return send(res,400,{error:'Invalid stock quantity on row '+rowLabel});
+    const hasType=r.type!==undefined&&r.type!==null&&String(r.type).trim()!=='';
+    const type=['physical','data_bundle','digital'].includes(String(r.type||'').toLowerCase())?String(r.type).toLowerCase():'physical';
+    const sku=String(r.sku||'').trim().slice(0,120)||null;
+    const category=String(r.category||'').trim().slice(0,100);
+    const parentCategory=String(r.parentCategory||'').trim().slice(0,100);
+    const condition=String(r.condition||'').trim().slice(0,40);
+    const brand=String(r.brand||'').trim().slice(0,80);
+    const model=String(r.model||'').trim().slice(0,100);
+    const sourceUrl=String(r.sourceUrl||r.source_url||'').trim().slice(0,2000);
+    if(sourceUrl&&!/^https?:\/\//i.test(sourceUrl))return send(res,400,{error:'Invalid source URL on row '+rowLabel});
+    const imageKey=String(r.imageKey||'').trim();
+    if(imageKey&&(!imageKey.startsWith(me.tenant_id+'/products/')||imageKey.includes('..')))return send(res,400,{error:'Invalid uploaded image on row '+rowLabel});
+    const rawImages=Array.isArray(r.images)?r.images:(r.image?[r.image]:[]);
+    const validUrls=rawImages.map((u:any)=>String(u||'').trim()).filter(Boolean).slice(0,5);
+    for(const url of validUrls){
+     if(url.startsWith('neon-object:')){
+      const keyPart=url.slice('neon-object:'.length);
+      if(!keyPart.startsWith(me.tenant_id+'/products/')||keyPart.includes('..'))return send(res,400,{error:'Invalid object storage image on row '+rowLabel});
+      continue;
+     }
+     if(!/^https:\/\//i.test(url)||url.length>2000)return send(res,400,{error:'Invalid HTTPS image URL on row '+rowLabel});
+    }
+    const newImages=imageKey?['neon-object:'+imageKey,...validUrls].slice(0,5):validUrls;
+    const rawDescription=String(r.description||'').trim().slice(0,3000);
+    const hasActive=typeof r.isActive==='boolean';
+    const normName=nameRaw.replace(/\s+/g,' ').toLowerCase();
+    const normSku=sku?sku.toLowerCase():'';
+    const normUrl=sourceUrl?sourceUrl.toLowerCase():'';
+
+    const matched=(idRaw&&byId.get(idRaw.toLowerCase()))||(normSku&&bySku.get(normSku))||(normName&&byName.get(normName))||(normUrl&&byUrl.get(normUrl))||null;
+
+    if(matched){
+     const matchedId=String(matched.id).toLowerCase();
+     if(importMode==='create_only'){
+      if(skipDuplicates){skipped++;continue;}
+     }else{
+      if(seenIds.has(matchedId)){skipped++;continue;}
+      seenIds.add(matchedId);
+      const prevMeta=matched.metadata&&typeof matched.metadata==='object'?matched.metadata:{};
+      const mergedMeta:Record<string,any>={...prevMeta};
+      if(category)mergedMeta.category=category;
+      if(parentCategory)mergedMeta.parent_category=parentCategory;
+      if(condition)mergedMeta.condition=condition;
+      if(brand)mergedMeta.brand=brand;
+      if(model)mergedMeta.model=model;
+      if(sourceUrl)mergedMeta.source_url=sourceUrl;
+      if(r.variants&&typeof r.variants==='object')mergedMeta.variants=r.variants;
+      if(r.specifications&&typeof r.specifications==='object')mergedMeta.specifications=r.specifications;
+      const existingImages=Array.isArray(matched.images)?matched.images:[];
+      toUpdate.push({
+       id:matched.id,
+       name:nameRaw||matched.name,
+       description:rawDescription||matched.description||'',
+       product_type:hasType?type:(matched.product_type||'physical'),
+       price_minor:hasPrice?Math.round(price!*100):Number(matched.price_minor||0),
+       stock_quantity:hasStock?stock:(r.clearStock?null:matched.stock_quantity),
+       sku:sku||matched.sku||null,
+       images:newImages.length?newImages:existingImages,
+       metadata:mergedMeta,
+       is_active:hasActive?Boolean(r.isActive):Boolean(matched.is_active)
+      });
+      continue;
+     }
+    }
+
+    if(importMode==='update_only'){
+     skipped++;
+     continue;
+    }
+
+    if(!nameRaw||!hasPrice){
+     return send(res,400,{error:'New products require Name and Price on row '+rowLabel});
+    }
+    if(skipDuplicates){
+     const dupInBatch=(normName&&seenNames.has(normName))||(normSku&&seenSkus.has(normSku))||(normUrl&&seenUrls.has(normUrl));
+     if(dupInBatch){skipped++;continue;}
+    }
+    if(normName)seenNames.add(normName);
+    if(normSku)seenSkus.add(normSku);
+    if(normUrl)seenUrls.add(normUrl);
+
+    let description=rawDescription;
+    if(!description||/^imported product listing$/i.test(description)){
+     const parts=[nameRaw+(brand&&!nameRaw.toLowerCase().includes(brand.toLowerCase())?' by '+brand:'')];
+     if(category)parts.push('Category: '+category+'.');
+     if(sku)parts.push('Reference SKU: '+sku+'.');
+     description=parts.join(' ');
+    }
+    const meta:Record<string,any>={};
+    if(category)meta.category=category;
+    if(parentCategory)meta.parent_category=parentCategory;
+    if(condition)meta.condition=condition;
+    if(brand)meta.brand=brand;
+    if(model)meta.model=model;
+    if(sourceUrl)meta.source_url=sourceUrl;
+    if(r.variants&&typeof r.variants==='object')meta.variants=r.variants;
+    if(r.specifications&&typeof r.specifications==='object')meta.specifications=r.specifications;
+    toInsert.push({
+     name:nameRaw,
+     slug:slugify(nameRaw)+'-'+crypto.randomBytes(4).toString('hex'),
+     description,
+     product_type:type,
+     price_minor:Math.round(price!*100),
+     stock_quantity:stock,
+     sku,
+     images:newImages,
+     metadata:meta,
+     is_active:hasActive?Boolean(r.isActive):true
+    });
+   }
+
+   if(toInsert.length>0){
+    const capacity=await productCapacity(sql,me.tenant_id,toInsert.length);if(!capacity.ok)return send(res,403,capacity);
+    await sql`INSERT INTO public.products(tenant_id,name,slug,description,product_type,price_minor,stock_quantity,sku,images,metadata,is_active)
+      SELECT ${me.tenant_id},r.name,r.slug,r.description,r.product_type,r.price_minor,r.stock_quantity,r.sku,r.images,r.metadata,r.is_active
+      FROM jsonb_to_recordset(${JSON.stringify(toInsert)}::jsonb) AS r(name text,slug text,description text,product_type text,price_minor bigint,stock_quantity integer,sku text,images jsonb,metadata jsonb,is_active boolean)`;
+   }
+   if(toUpdate.length>0){
+    await sql`UPDATE public.products AS p
+      SET name=r.name,description=r.description,product_type=r.product_type,price_minor=r.price_minor,stock_quantity=r.stock_quantity,sku=r.sku,images=r.images,metadata=r.metadata,is_active=r.is_active,updated_at=now()
+      FROM jsonb_to_recordset(${JSON.stringify(toUpdate)}::jsonb) AS r(id uuid,name text,description text,product_type text,price_minor bigint,stock_quantity integer,sku text,images jsonb,metadata jsonb,is_active boolean)
+      WHERE p.id=r.id AND p.tenant_id=${me.tenant_id}`;
+   }
+   if(toInsert.length>0||toUpdate.length>0){
+    await audit(sql,me.tenant_id,me.user_id,'products.bulk_imported','product',null,{imported:toInsert.length,updated:toUpdate.length,skipped,importMode});
+   }
+   const summaryParts:string[]=[];
+   if(toInsert.length)summaryParts.push(`${toInsert.length} imported`);
+   if(toUpdate.length)summaryParts.push(`${toUpdate.length} updated`);
+   if(skipped)summaryParts.push(`${skipped} skipped`);
+   return send(res,toInsert.length?201:200,{ok:true,imported:toInsert.length,updated:toUpdate.length,skipped,skippedDuplicates:skipped,message:summaryParts.length?summaryParts.join(' · ')+'.':'No products changed.'});
   }
   if(req.method==='POST'&&action==='product'){
    if(!['owner','admin','editor'].includes(me.role))return send(res,403,{error:'You do not have permission to edit products.'});
@@ -1873,8 +2173,8 @@ if(req.method==='POST'&&action==='subscription-paystack'){
    const purchaseCost=rawMeta.purchaseCost===''||rawMeta.purchaseCost==null?null:Number(rawMeta.purchaseCost),taxRate=rawMeta.taxRate===''||rawMeta.taxRate==null?null:Number(rawMeta.taxRate),reorderLevel=rawMeta.reorderLevel===''||rawMeta.reorderLevel==null?null:Number(rawMeta.reorderLevel);
    if(!name||!Number.isFinite(price)||price<0||price>100000000||(stock!==null&&(!Number.isInteger(stock)||stock<0))||(purchaseCost!==null&&(!Number.isFinite(purchaseCost)||purchaseCost<0||purchaseCost>100000000))||(taxRate!==null&&(!Number.isFinite(taxRate)||taxRate<0||taxRate>100))||(reorderLevel!==null&&(!Number.isInteger(reorderLevel)||reorderLevel<0)))return send(res,400,{error:'Enter valid product name, price, stock, purchase cost, tax rate and reorder level.'});
    const metadata={category:String(rawMeta.category||'').trim().slice(0,100),spotlight:Boolean(rawMeta.spotlight),itemType:String(rawMeta.itemType||'').trim().slice(0,60),unitOfMeasure:String(rawMeta.unitOfMeasure||'').trim().slice(0,40),purchaseCost,taxRate,reorderLevel,preferredVendor:String(rawMeta.preferredVendor||'').trim().slice(0,120),salesAccount:String(rawMeta.salesAccount||'').trim().slice(0,80),purchaseAccount:String(rawMeta.purchaseAccount||'').trim().slice(0,80),inventoryAccount:String(rawMeta.inventoryAccount||'').trim().slice(0,80),tags:String(rawMeta.tags||'').trim().slice(0,250)};
-   const images=Array.isArray(b.images)?b.images.filter((x:any)=>typeof x==='string'&&x.length<=1600000).slice(0,5):[];
-   if(images.some((x:string)=>!/^https:\/\//.test(x)&&!/^data:image\/(png|jpeg|webp);base64,/.test(x)))return send(res,400,{error:'Product images must be HTTPS URLs or PNG, JPEG or WebP image files.'});
+   const images=Array.isArray(b.images)?b.images.filter((x:any)=>typeof x==='string'&&x.length<=350000).slice(0,5).map((x:string)=>normalizeTenantMediaRef(x,me.tenant_id)):[];
+   if(images.some((x:string)=>!x.startsWith('neon-object:'+me.tenant_id+'/')&&!/^https:\/\//.test(x)&&!/^data:image\/(png|jpeg|webp);base64,/.test(x)))return send(res,400,{error:'Product images must be uploaded files, HTTPS URLs or compressed PNG, JPEG or WebP images.'});
    const id=String(b.id||'');
    if(metadata.spotlight){const featured=await sql`SELECT count(*)::int AS total FROM public.products WHERE tenant_id=${me.tenant_id} AND metadata->>'spotlight'='true' AND id<>${id||'00000000-0000-0000-0000-000000000000'}`;if(Number(featured[0]?.total||0)>=5)return send(res,400,{error:'You can feature up to five products in your storefront hero. Remove another featured product first.'});}
    if(id){
@@ -1967,7 +2267,7 @@ if(req.method==='POST'&&action==='subscription-paystack'){
    }
    const r=await sql`UPDATE public.orders SET status=${status},updated_at=now() WHERE id=${id} AND tenant_id=${me.tenant_id} RETURNING id`;
    if(r.length&&status==='cancelled'){await sql`UPDATE public.payments SET status='cancelled',provider_result=COALESCE(provider_result,'{}'::jsonb)||${JSON.stringify({cashOrderCancelled:true})}::jsonb,updated_at=now() WHERE tenant_id=${me.tenant_id} AND order_id=${id} AND provider='cash_on_delivery' AND status='pending'`;const cashPayment=await sql`SELECT id FROM public.payments WHERE tenant_id=${me.tenant_id} AND order_id=${id} AND provider='cash_on_delivery' LIMIT 1`;if(cashPayment.length)await releaseInventory(sql,String(cashPayment[0].id));}
-   if(r.length){await notifyOrderBuyer(sql,me.tenant_id,id,'order_update','Order status updated','The latest status of your order is '+status.replaceAll('_',' ')+'. Sign in to your shop account to review the details.');try{await sql`CREATE TABLE IF NOT EXISTS public.tenant_email_configs (tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,encrypted_config jsonb NOT NULL,from_email text NOT NULL,reply_to_email text NOT NULL,notification_email text,enabled boolean NOT NULL DEFAULT true,updated_at timestamptz NOT NULL DEFAULT now())`;await sql`ALTER TABLE public.tenant_email_configs ADD COLUMN IF NOT EXISTS notification_email text`;const details=await sql`SELECT o.order_number,o.customer_name,o.customer_email,t.name AS shop_name,COALESCE(NULLIF(ec.notification_email,''),NULLIF(u.email,''),NULLIF(ec.reply_to_email,'')) AS seller_email FROM public.orders o JOIN public.tenants t ON t.id=o.tenant_id LEFT JOIN public.users u ON u.id=t.created_by LEFT JOIN public.tenant_email_configs ec ON ec.tenant_id=t.id AND ec.enabled=true WHERE o.id=${id} AND o.tenant_id=${me.tenant_id} LIMIT 1`;const order=details[0],label=status.replaceAll('_',' '),shop=String(order?.shop_name||me.shop_name||'Your shop'),number=String(order?.order_number||'');if(order?.customer_email){const mail=brandedEmail(shop,'Order '+label,'Hi '+String(order.customer_name||'Customer')+', the status of your order has been updated. Please review the latest information below.',{'Order number':number,'New status':label});await sendTenantTransactionalEmail(sql,me.tenant_id,{to:String(order.customer_email),subject:'Order update — '+number,...mail,idempotencyKey:'order-status-'+id+'-'+status});}if(order?.seller_email&&/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(order.seller_email))){const mail=brandedEmail(shop,'Order status changed','An order in your shop has a new status.',{'Order number':number,'Customer':String(order.customer_name||'Customer'),'New status':label});await sendTenantTransactionalEmail(sql,me.tenant_id,{to:String(order.seller_email),subject:'Order status changed — '+number,...mail,idempotencyKey:'seller-order-status-'+id+'-'+status});}}catch(emailError:any){console.error('Order status email failed',String(emailError?.message||emailError).slice(0,240));}await audit(sql,me.tenant_id,me.user_id,'order.status.updated','order',id,{status});}
+   if(r.length){await notifyOrderBuyer(sql,me.tenant_id,id,'order_update','Order status updated','The latest status of your order is '+status.replaceAll('_',' ')+'. Sign in to your shop account to review the details.');try{await ensureRuntimeSchema(sql);const details=await sql`SELECT o.order_number,o.customer_name,o.customer_email,t.name AS shop_name,COALESCE(NULLIF(ec.notification_email,''),NULLIF(u.email,''),NULLIF(ec.reply_to_email,'')) AS seller_email FROM public.orders o JOIN public.tenants t ON t.id=o.tenant_id LEFT JOIN public.users u ON u.id=t.created_by LEFT JOIN public.tenant_email_configs ec ON ec.tenant_id=t.id AND ec.enabled=true WHERE o.id=${id} AND o.tenant_id=${me.tenant_id} LIMIT 1`;const order=details[0],label=status.replaceAll('_',' '),shop=String(order?.shop_name||me.shop_name||'Your shop'),number=String(order?.order_number||'');if(order?.customer_email){const mail=brandedEmail(shop,'Order '+label,'Hi '+String(order.customer_name||'Customer')+', the status of your order has been updated. Please review the latest information below.',{'Order number':number,'New status':label});await sendTenantTransactionalEmail(sql,me.tenant_id,{to:String(order.customer_email),subject:'Order update — '+number,...mail,idempotencyKey:'order-status-'+id+'-'+status});}if(order?.seller_email&&/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(order.seller_email))){const mail=brandedEmail(shop,'Order status changed','An order in your shop has a new status.',{'Order number':number,'Customer':String(order.customer_name||'Customer'),'New status':label});await sendTenantTransactionalEmail(sql,me.tenant_id,{to:String(order.seller_email),subject:'Order status changed — '+number,...mail,idempotencyKey:'seller-order-status-'+id+'-'+status});}}catch(emailError:any){console.error('Order status email failed',String(emailError?.message||emailError).slice(0,240));}await audit(sql,me.tenant_id,me.user_id,'order.status.updated','order',id,{status});}
    return r.length?send(res,200,{ok:true}):send(res,404,{error:'Order not found.'});
   }
   if(req.method==='POST'&&action==='order-delivery-status'){
@@ -1981,7 +2281,7 @@ if(req.method==='POST'&&action==='subscription-paystack'){
    }
    const r=await sql`UPDATE public.orders SET delivery_status=${deliveryStatus},delivery_updated_at=now(),updated_at=now() WHERE id=${id} AND tenant_id=${me.tenant_id} RETURNING id`;
    if(r.length&&deliveryStatus==='delivered'){await sql`UPDATE public.payments SET status='succeeded',verified_at=now(),provider_result=COALESCE(provider_result,'{}'::jsonb)||${JSON.stringify({cashCollected:true,collectionStatus:'collected'})}::jsonb,updated_at=now() WHERE tenant_id=${me.tenant_id} AND order_id=${id} AND provider='cash_on_delivery' AND status='pending'`;}
-   if(r.length){const title=deliveryStatus==='delivered'?'Order delivered':deliveryStatus==='in_transit'?'Order in transit':'Delivery status updated';await notifyOrderBuyer(sql,me.tenant_id,id,'delivery_update',title,'Your delivery status is now '+deliveryStatus.replaceAll('_',' ')+'. You can use the order page to follow the latest progress.');try{await sql`CREATE TABLE IF NOT EXISTS public.tenant_email_configs (tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,encrypted_config jsonb NOT NULL,from_email text NOT NULL,reply_to_email text NOT NULL,notification_email text,enabled boolean NOT NULL DEFAULT true,updated_at timestamptz NOT NULL DEFAULT now())`;await sql`ALTER TABLE public.tenant_email_configs ADD COLUMN IF NOT EXISTS notification_email text`;const details=await sql`SELECT o.order_number,o.customer_name,o.customer_email,t.name AS shop_name,COALESCE(NULLIF(ec.notification_email,''),NULLIF(u.email,''),NULLIF(ec.reply_to_email,'')) AS seller_email FROM public.orders o JOIN public.tenants t ON t.id=o.tenant_id LEFT JOIN public.users u ON u.id=t.created_by LEFT JOIN public.tenant_email_configs ec ON ec.tenant_id=t.id AND ec.enabled=true WHERE o.id=${id} AND o.tenant_id=${me.tenant_id} LIMIT 1`;const order=details[0],label=deliveryStatus.replaceAll('_',' '),shop=String(order?.shop_name||me.shop_name||'Your shop'),number=String(order?.order_number||'');if(order?.customer_email){const mail=brandedEmail(shop,title,'Hi '+String(order.customer_name||'Customer')+', your delivery status has been updated.',{'Order number':number,'Delivery status':label});await sendTenantTransactionalEmail(sql,me.tenant_id,{to:String(order.customer_email),subject:title+' — '+number,...mail,idempotencyKey:'order-delivery-'+id+'-'+deliveryStatus});}if(order?.seller_email&&/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(order.seller_email))){const mail=brandedEmail(shop,'Delivery status changed','The delivery status of an order in your shop has been updated. Review the latest details below.',{'Order number':number,'Customer':String(order.customer_name||'Customer'),'Delivery status':label});await sendTenantTransactionalEmail(sql,me.tenant_id,{to:String(order.seller_email),subject:'Delivery status changed — '+number,...mail,idempotencyKey:'seller-order-delivery-'+id+'-'+deliveryStatus});}}catch(emailError:any){console.error('Order delivery email failed',String(emailError?.message||emailError).slice(0,240));}await audit(sql,me.tenant_id,me.user_id,'order.delivery.updated','order',id,{deliveryStatus});}
+   if(r.length){const title=deliveryStatus==='delivered'?'Order delivered':deliveryStatus==='in_transit'?'Order in transit':'Delivery status updated';await notifyOrderBuyer(sql,me.tenant_id,id,'delivery_update',title,'Your delivery status is now '+deliveryStatus.replaceAll('_',' ')+'. You can use the order page to follow the latest progress.');try{await ensureRuntimeSchema(sql);const details=await sql`SELECT o.order_number,o.customer_name,o.customer_email,t.name AS shop_name,COALESCE(NULLIF(ec.notification_email,''),NULLIF(u.email,''),NULLIF(ec.reply_to_email,'')) AS seller_email FROM public.orders o JOIN public.tenants t ON t.id=o.tenant_id LEFT JOIN public.users u ON u.id=t.created_by LEFT JOIN public.tenant_email_configs ec ON ec.tenant_id=t.id AND ec.enabled=true WHERE o.id=${id} AND o.tenant_id=${me.tenant_id} LIMIT 1`;const order=details[0],label=deliveryStatus.replaceAll('_',' '),shop=String(order?.shop_name||me.shop_name||'Your shop'),number=String(order?.order_number||'');if(order?.customer_email){const mail=brandedEmail(shop,title,'Hi '+String(order.customer_name||'Customer')+', your delivery status has been updated.',{'Order number':number,'Delivery status':label});await sendTenantTransactionalEmail(sql,me.tenant_id,{to:String(order.customer_email),subject:title+' — '+number,...mail,idempotencyKey:'order-delivery-'+id+'-'+deliveryStatus});}if(order?.seller_email&&/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(order.seller_email))){const mail=brandedEmail(shop,'Delivery status changed','The delivery status of an order in your shop has been updated. Review the latest details below.',{'Order number':number,'Customer':String(order.customer_name||'Customer'),'Delivery status':label});await sendTenantTransactionalEmail(sql,me.tenant_id,{to:String(order.seller_email),subject:'Delivery status changed — '+number,...mail,idempotencyKey:'seller-order-delivery-'+id+'-'+deliveryStatus});}}catch(emailError:any){console.error('Order delivery email failed',String(emailError?.message||emailError).slice(0,240));}await audit(sql,me.tenant_id,me.user_id,'order.delivery.updated','order',id,{deliveryStatus});}
    return r.length?send(res,200,{ok:true}):send(res,404,{error:'Order not found.'});
   }
   if(req.method==='POST'&&action==='order'){
@@ -1990,7 +2290,7 @@ if(req.method==='POST'&&action==='subscription-paystack'){
    const ids=items.map((x:any)=>String(x.id||'')).filter(Boolean);
    const ps=await sql`SELECT id,name,price_minor,stock_quantity FROM public.products WHERE tenant_id=${me.tenant_id} AND is_active=true AND id=ANY(${ids}::uuid[])`;
    if(ps.length!==new Set(ids).size)return send(res,400,{error:'One or more products are no longer available.'});
-   let total=0;const lines=ps.map((p:any)=>{const qty=Math.max(1,Math.min(99,Math.floor(Number(items.find((x:any)=>x.id===p.id)?.quantity)||1)));const line=Number(p.price_minor)*qty;total+=line;return {p,qty,line};});
+   let total=0;const lines=ps.map((p:any)=>{const qty=Math.max(1,Math.min(99,Math.floor(Number(items.find((x:any)=>x.id===p.id)?.quantity)||1)));if(p.stock_quantity!==null&&p.stock_quantity<qty)throw Error('OUT_OF_STOCK');const line=Number(p.price_minor)*qty;total+=line;return {p,qty,line};});
    if(total<=0)return send(res,400,{error:'Order total must be greater than zero.'});
    const orderNo='DAS-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(2).toString('hex').toUpperCase();
    const o=await sql`INSERT INTO public.orders(tenant_id,order_number,customer_name,customer_phone,subtotal_minor,total_minor,status) VALUES(${me.tenant_id},${orderNo},${name},${phone},${total},${total},'pending') RETURNING id,order_number`;

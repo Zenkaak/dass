@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { getDb } from '../server/db.js';
+import { ensureRuntimeSchema, getDb } from '../server/db.js';
 
 const send=(res:any,s:number,b:unknown)=>res.status(s).json(b);
 const db=()=>getDb();
@@ -29,27 +29,27 @@ function storageUrl(key:string,method:'PUT'|'GET'){
  return cfg.endpointClean+path+'?'+canonicalQuery+'&X-Amz-Signature='+signature;
 }
 
-const storefrontCache=new Map<string,{expires:number;payload:any}>();
-
-let cashColumnsPromise:Promise<void>|null=null;
-function ensureCashColumns(sql:any){
- if(!cashColumnsPromise){
-  cashColumnsPromise=(async()=>{
-   await sql`ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS cash_on_delivery_enabled boolean NOT NULL DEFAULT false`;
-   await sql`ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS cash_on_pickup_enabled boolean NOT NULL DEFAULT false`;
-  })().catch(err=>{cashColumnsPromise=null;throw err;});
+function resolveMediaUrl(value:string){
+ const raw=String(value||'').trim();
+ if(!raw)return '';
+ try{
+  if(raw.startsWith('neon-object:'))return storageUrl(raw.slice(12),'GET');
+  if(raw.startsWith('s3://'))return storageUrl(raw.slice(5).replace(/^documents\//,''),'GET');
+ }catch{
+  return '';
  }
- return cashColumnsPromise;
+ return raw;
 }
+
+const storefrontCache=new Map<string,{expires:number;payload:any}>();
+const totalCountCache=new Map<string,{expires:number;total:number}>();
+const tenantStatusChecked=new Map<string,number>();
 
 function productOut(p:any,includeMetadata=false){
  const raw=Array.isArray(p.images)?p.images:[];
  const images=raw.map((item:any)=>{
   const value=typeof item==='string'?item:String(item?.url||item?.src||item?.publicUrl||item?.public_url||item?.key||item?.path||'');
-  if(!value)return '';
-  if(value.startsWith('neon-object:'))return storageUrl(value.slice(12),'GET');
-  if(value.startsWith('s3://'))return storageUrl(value.slice(5).replace(/^documents\//,''),'GET');
-  return value;
+  return resolveMediaUrl(value);
  }).filter(Boolean);
  return {id:p.id,name:p.name,description:p.description,images,imageUrl:images[0]||'',category:String(p.metadata?.category||(p.product_type==='data_bundle'?'Data bundles':p.product_type==='digital'?'Digital products':'Shop products')),parentCategory:String(p.metadata?.parent_category||''),spotlight:Boolean(p.metadata?.spotlight),testProduct:Boolean(p.metadata?.test_product),type:p.product_type,price:Number(p.price_minor)/100,currency:p.currency,stockQuantity:p.stock_quantity,active:p.is_active,sku:p.sku||'',ratingAverage:Number(p.rating_average||0),ratingCount:Number(p.rating_count||0),catalogRating:Number(p.metadata?.specifications?.rating||p.metadata?.rating||0),catalogRatingCount:Number(p.metadata?.specifications?.review_count||p.metadata?.review_count||0),condition:String(p.metadata?.condition||''),...(includeMetadata?{metadata:p.metadata||{}}:{})};
 }
@@ -105,48 +105,58 @@ export default async function handler(req:any,res:any){
   if(!slug){res.setHeader('Cache-Control','no-store');return send(res,400,{error:'Shop slug is required'});}
   if(!/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/.test(slug)){res.setHeader('Cache-Control','no-store');return send(res,400,{error:'Invalid shop slug'});}
 
-  const requestedLimit=Math.max(1,Math.min(60,Number(req.query?.limit)||35));
+  const requestedLimit=Math.max(1,Math.min(60,Number(req.query?.limit)||24));
   const requestedOffset=Math.max(0,Number(req.query?.offset)||0);
   const requestedSearch=String(req.query?.search||'').trim().slice(0,120);
   const requestedCategory=String(req.query?.category||'').trim().slice(0,100);
   const requestedProductKey=String(req.query?.productKey||'').trim().slice(0,120);
   const requestedIds=String(req.query?.ids||'').split(',').map((id:string)=>id.trim()).filter((id:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)).slice(0,50);
+  const isDetailFetch=Boolean(requestedProductKey||requestedIds.length>0);
   const searchPattern=requestedSearch?('%'+requestedSearch+'%'):'';
   const cacheKey=!customHost&&!requestedIds.length?`${slug}|${requestedLimit}|${requestedOffset}|${requestedCategory}|${requestedSearch}|${requestedProductKey}`:'';
   if(cacheKey){
    const cached=storefrontCache.get(cacheKey);
    if(cached&&cached.expires>Date.now()){
-    res.setHeader('Cache-Control','public, max-age=15, s-maxage=30, stale-while-revalidate=120');
+    res.setHeader('Cache-Control','public, max-age=30, s-maxage=120, stale-while-revalidate=300');
     return send(res,200,cached.payload);
    }
   }
 
-  await ensureCashColumns(sql);
+  await ensureRuntimeSchema(sql);
 
-  const rows=await sql`WITH expired_sub AS (
-    UPDATE public.tenants t
-    SET status='past_due',updated_at=now()
-    WHERE t.slug=${slug} AND t.status IN ('trial','active') AND NOT EXISTS (
-      SELECT 1 FROM public.subscriptions s
-      WHERE s.tenant_id=t.id AND ((s.status='trialing' AND COALESCE(s.trial_ends_at,s.current_period_end)>now()) OR (s.status='active' AND s.current_period_end>now()))
-    )
-    RETURNING id
-  ), expired_ban AS (
-    UPDATE public.tenants
-    SET status=COALESCE(NULLIF(status_before_ban,'banned'),'active'),status_before_ban=NULL,ban_reason=NULL,ban_expires_at=NULL,updated_at=now()
-    WHERE slug=${slug} AND status='banned' AND ban_expires_at IS NOT NULL AND ban_expires_at<=now()
-    RETURNING id
-  ), target_tenant AS (
+  const nowMs=Date.now();
+  const lastStatusCheck=tenantStatusChecked.get(slug)||0;
+  if(nowMs-lastStatusCheck>300000){
+   if(tenantStatusChecked.size>=200)tenantStatusChecked.clear();
+   tenantStatusChecked.set(slug,nowMs);
+   await sql`WITH expired_sub AS (
+     UPDATE public.tenants t
+     SET status='past_due',updated_at=now()
+     WHERE t.slug=${slug} AND t.status IN ('trial','active') AND NOT EXISTS (
+       SELECT 1 FROM public.subscriptions s
+       WHERE s.tenant_id=t.id AND ((s.status='trialing' AND COALESCE(s.trial_ends_at,s.current_period_end)>now()) OR (s.status='active' AND s.current_period_end>now()))
+     )
+     RETURNING id
+   )
+   UPDATE public.tenants
+   SET status=COALESCE(NULLIF(status_before_ban,'banned'),'active'),status_before_ban=NULL,ban_reason=NULL,ban_expires_at=NULL,updated_at=now()
+   WHERE slug=${slug} AND status='banned' AND ban_expires_at IS NOT NULL AND ban_expires_at<=now()`;
+  }
+
+  const countCacheKey=!isDetailFetch?`${slug}|${requestedCategory}|${requestedSearch}`:'';
+  const cachedTotalEntry=countCacheKey&&requestedOffset>0?totalCountCache.get(countCacheKey):undefined;
+  const cachedTotal=cachedTotalEntry&&cachedTotalEntry.expires>nowMs?cachedTotalEntry.total:null;
+  const fetchLimit=cachedTotal!==null?requestedLimit+1:requestedLimit;
+
+  const rows=await sql`WITH target_tenant AS (
     SELECT t.id,t.name,t.slug
     FROM public.tenants t
-    WHERE t.slug=${slug}
-      AND t.id NOT IN (SELECT id FROM expired_sub)
-      AND (t.status IN ('trial','active') OR t.id IN (SELECT id FROM expired_ban))
+    WHERE t.slug=${slug} AND t.status IN ('trial','active')
     LIMIT 1
   ), filtered_products AS (
-    SELECT p.* FROM public.products p JOIN target_tenant t ON t.id=p.tenant_id
+    SELECT p.id,p.created_at FROM public.products p JOIN target_tenant t ON t.id=p.tenant_id
     WHERE p.is_active=true
-      AND (${requestedSearch}='' OR concat_ws(' ',p.name,p.description,p.sku,COALESCE(p.metadata->>'category',''),COALESCE(p.metadata->>'parent_category',''),p.product_type) ILIKE ${searchPattern})
+      AND (${requestedSearch}='' OR (p.name || ' ' || COALESCE(p.sku,'') || ' ' || COALESCE(p.metadata->>'category','') || ' ' || COALESCE(p.metadata->>'parent_category','')) ILIKE ${searchPattern})
       AND (${requestedCategory}='' OR EXISTS (
         SELECT 1 FROM unnest(string_to_array(${requestedCategory},'|')) AS selected(value)
         WHERE lower(trim(COALESCE(p.metadata->>'parent_category','')))=lower(trim(selected.value))
@@ -159,8 +169,26 @@ export default async function handler(req:any,res:any){
       AND (cardinality(${requestedIds}::uuid[])=0 OR p.id=ANY(${requestedIds}::uuid[]))
       AND (${requestedProductKey}='' OR p.sku=${requestedProductKey} OR p.id::text=${requestedProductKey})
   ), product_page_base AS (
-    SELECT p.id,p.name,p.description,p.product_type,p.price_minor,p.currency,p.stock_quantity,p.is_active,p.images,p.metadata,p.sku,p.created_at
-    FROM filtered_products p ORDER BY p.created_at DESC,p.id DESC LIMIT ${requestedLimit} OFFSET ${requestedOffset}
+    SELECT p.id,p.name,
+      CASE WHEN ${isDetailFetch} THEN p.description ELSE LEFT(COALESCE(p.description,''),260) END AS description,
+      p.product_type,p.price_minor,p.currency,p.stock_quantity,p.is_active,
+      CASE WHEN ${isDetailFetch} THEN p.images
+        WHEN jsonb_typeof(p.images)='array' AND jsonb_array_length(p.images)>0 THEN (
+          SELECT COALESCE(jsonb_agg(e.val ORDER BY e.ord),'[]'::jsonb)
+          FROM jsonb_array_elements(p.images) WITH ORDINALITY AS e(val,ord)
+          WHERE e.ord<=3
+        )
+        ELSE '[]'::jsonb END AS images,
+      jsonb_build_object(
+        'category',p.metadata->>'category',
+        'parent_category',p.metadata->>'parent_category',
+        'spotlight',p.metadata->'spotlight',
+        'test_product',p.metadata->'test_product'
+      ) AS metadata,
+      p.sku,p.created_at
+    FROM filtered_products fp
+    JOIN public.products p ON p.id=fp.id
+    ORDER BY p.created_at DESC,p.id DESC LIMIT ${fetchLimit} OFFSET ${requestedOffset}
   ), review_stats AS (
     SELECT r.product_id,AVG(r.rating)::numeric(3,2) AS rating_average,COUNT(*)::int AS rating_count
     FROM public.product_reviews r
@@ -173,7 +201,9 @@ export default async function handler(req:any,res:any){
     FROM product_page_base p LEFT JOIN review_stats rs ON rs.product_id=p.id
   ), page_data AS (
     SELECT COALESCE(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,'product_type',p.product_type,'price_minor',p.price_minor,'currency',p.currency,'stock_quantity',p.stock_quantity,'is_active',p.is_active,'images',p.images,'metadata',p.metadata,'sku',p.sku,'rating_average',p.rating_average,'rating_count',p.rating_count) ORDER BY p.created_at DESC,p.id DESC),'[]'::jsonb) AS products FROM product_page p
-  ), product_total AS (SELECT COUNT(*)::int AS total FROM filtered_products)
+  ), product_total AS (
+    SELECT CASE WHEN ${cachedTotal!==null} THEN ${cachedTotal??0}::int ELSE (SELECT COUNT(*)::int FROM filtered_products) END AS total
+  )
   SELECT t.id AS tenant_id,t.name AS shop_name,t.slug,
     s.description,s.logo_url,s.whatsapp_number,s.contact_phone,s.contact_email,
     s.terms_and_conditions,s.privacy_policy,s.return_policy,s.delivery_policy,
@@ -185,12 +215,22 @@ export default async function handler(req:any,res:any){
 
   if(!rows.length){res.setHeader('Cache-Control','no-store');return send(res,404,{error:'Shop not found'});}
   const row=rows[0];
-  const payload={shop:{name:row.shop_name,slug:row.slug,description:row.description||'',logoUrl:typeof row.logo_url==='string'&&row.logo_url.startsWith('data:')&&row.logo_url.length>65536?'':row.logo_url||'',whatsappNumber:row.contact_phone||row.whatsapp_number||'',contactPhone:row.contact_phone||row.whatsapp_number||'',contactEmail:row.contact_email||'',termsAndConditions:row.terms_and_conditions||'',privacyPolicy:row.privacy_policy||'',returnPolicy:row.return_policy||'',deliveryPolicy:row.delivery_policy||'',deliveryHomeFee:Number(row.delivery_home_fee_minor||0)/100,deliveryPickupFee:Number(row.delivery_pickup_fee_minor||0)/100,cashOnDeliveryEnabled:!!row.cash_on_delivery_enabled,cashOnPickupEnabled:!!row.cash_on_pickup_enabled,faqs:Array.isArray(row.storefront_faqs)?row.storefront_faqs:[],theme:/^#[0-9a-f]{6}$/i.test(String(row.storefront_theme||''))?row.storefront_theme:'#e47a13'},products:(row.products||[]).map((p:any)=>productOut(p,false)),totalProducts:Number(row.product_total||0),nextOffset:requestedOffset+(row.products||[]).length,hasMore:requestedOffset+(row.products||[]).length<Number(row.product_total||0)};
-  if(cacheKey){
-   if(storefrontCache.size>=120){const first=storefrontCache.keys().next().value;if(first)storefrontCache.delete(first);}
-   storefrontCache.set(cacheKey,{expires:Date.now()+20000,payload});
+  const rawProducts=Array.isArray(row.products)?row.products:[];
+  const slicedProducts=cachedTotal!==null?rawProducts.slice(0,requestedLimit):rawProducts;
+  const totalProducts=cachedTotal!==null?cachedTotal:Number(row.product_total||0);
+  if(countCacheKey&&cachedTotal===null){
+   if(totalCountCache.size>=200){const first=totalCountCache.keys().next().value;if(first)totalCountCache.delete(first);}
+   totalCountCache.set(countCacheKey,{expires:Date.now()+60000,total:totalProducts});
   }
-  res.setHeader('Cache-Control',customHost?'private, no-store, max-age=0':'public, max-age=15, s-maxage=30, stale-while-revalidate=120');
+  const resolvedLogo=resolveMediaUrl(String(row.logo_url||''));
+  const safeLogoUrl=resolvedLogo.startsWith('data:')&&resolvedLogo.length>65536?'':resolvedLogo;
+  const hasMore=cachedTotal!==null?rawProducts.length>requestedLimit:requestedOffset+slicedProducts.length<totalProducts;
+  const payload={shop:{name:row.shop_name,slug:row.slug,description:row.description||'',logoUrl:safeLogoUrl,whatsappNumber:row.contact_phone||row.whatsapp_number||'',contactPhone:row.contact_phone||row.whatsapp_number||'',contactEmail:row.contact_email||'',termsAndConditions:row.terms_and_conditions||'',privacyPolicy:row.privacy_policy||'',returnPolicy:row.return_policy||'',deliveryPolicy:row.delivery_policy||'',deliveryHomeFee:Number(row.delivery_home_fee_minor||0)/100,deliveryPickupFee:Number(row.delivery_pickup_fee_minor||0)/100,cashOnDeliveryEnabled:!!row.cash_on_delivery_enabled,cashOnPickupEnabled:!!row.cash_on_pickup_enabled,faqs:Array.isArray(row.storefront_faqs)?row.storefront_faqs:[],theme:/^#[0-9a-f]{6}$/i.test(String(row.storefront_theme||''))?row.storefront_theme:'#e47a13'},products:slicedProducts.map((p:any)=>productOut(p,false)),totalProducts,nextOffset:requestedOffset+slicedProducts.length,hasMore};
+  if(cacheKey){
+   if(storefrontCache.size>=150){const first=storefrontCache.keys().next().value;if(first)storefrontCache.delete(first);}
+   storefrontCache.set(cacheKey,{expires:Date.now()+60000,payload});
+  }
+  res.setHeader('Cache-Control',customHost?'private, no-store, max-age=0':'public, max-age=30, s-maxage=120, stale-while-revalidate=300');
   return send(res,200,payload);
  }catch(error:any){
   console.error('storefront API error',error);

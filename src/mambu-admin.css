@@ -4,46 +4,46 @@
    ========================================================================== */
 
 .mambu-shell {
-  --ma-bg: #f4f7fb;
+  --ma-bg: #fafafa;
   --ma-surface: #ffffff;
-  --ma-surface-2: #edf3fa;
+  --ma-surface-2: #f1f5f9;
   --ma-rail: #ffffff;
-  --ma-rail-hover: #edf5ff;
-  --ma-rail-border: #e1e8f0;
-  --ma-border: #dce5ef;
-  --ma-border-strong: #c8d5e5;
-  --ma-ink: #172b45;
-  --ma-ink-2: #344966;
-  --ma-muted: #667b94;
-  --ma-accent: #1266c3;
-  --ma-accent-hover: #0d4cae;
-  --ma-accent-bright: #2587ff;
-  --ma-accent-soft: #edf5ff;
-  --ma-accent-line: #bfd8fa;
-  --ma-primary: #1767d8;
-  --ma-primary-hover: #0d4cae;
-  --ma-navy: #091525;
+  --ma-rail-hover: rgba(0, 104, 181, 0.06);
+  --ma-rail-border: rgba(15, 23, 42, 0.09);
+  --ma-border: rgba(15, 23, 42, 0.1);
+  --ma-border-strong: rgba(15, 23, 42, 0.17);
+  --ma-ink: #0a1628;
+  --ma-ink-2: #334155;
+  --ma-muted: #64748b;
+  --ma-accent: #0068B5;
+  --ma-accent-hover: #005494;
+  --ma-accent-bright: #0068B5;
+  --ma-accent-soft: rgba(0, 104, 181, 0.08);
+  --ma-accent-line: rgba(0, 104, 181, 0.25);
+  --ma-primary: #0068B5;
+  --ma-primary-hover: #005494;
+  --ma-navy: #0a1628;
   --ma-success: #15803d;
-  --ma-success-bg: #eaf8ef;
-  --ma-success-line: #c6ebd3;
-  --ma-warn: #98600a;
-  --ma-warn-bg: #fff4e5;
-  --ma-warn-line: #f0d7b5;
-  --ma-danger: #b42318;
+  --ma-success-bg: #f0fdf4;
+  --ma-success-line: #bbf7d0;
+  --ma-warn: #b45309;
+  --ma-warn-bg: #fffbeb;
+  --ma-warn-line: #fde68a;
+  --ma-danger: #b91c1c;
   --ma-danger-bg: #fef2f2;
   --ma-danger-line: #fecaca;
-  --ma-info: #1266c3;
-  --ma-info-bg: #edf5ff;
-  --ma-info-line: #bfd8fa;
-  --ma-font-display: 'Manrope', 'Plus Jakarta Sans', system-ui, sans-serif;
-  --ma-font-body: 'DM Sans', system-ui, sans-serif;
+  --ma-info: #0068B5;
+  --ma-info-bg: rgba(0, 104, 181, 0.08);
+  --ma-info-line: rgba(0, 104, 181, 0.25);
+  --ma-font-display: 'Plus Jakarta Sans', 'Manrope', system-ui, sans-serif;
+  --ma-font-body: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
   --ma-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   min-height: 100vh;
   background: var(--ma-bg);
   color: var(--ma-ink);
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr);
+  grid-template-columns: 244px minmax(0, 1fr);
   font-family: var(--ma-font-body);
   font-size: 13.5px;
   line-height: 1.5;
@@ -97,26 +97,33 @@
 }
 
 .mambu-brand {
-  height: 68px;
+  height: 60px;
   margin: 0 -12px 12px;
   padding: 0 18px;
   border-bottom: 1px solid var(--ma-rail-border);
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   text-decoration: none;
   color: var(--ma-ink);
   flex-shrink: 0;
 }
 
-.mambu-brand > span {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(145deg, #48b5ff, #1768e8);
+.mambu-brand-svg {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.mambu-brand > span:not(.mambu-brand-svg) {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--ma-accent);
   color: #ffffff;
   font-family: var(--ma-font-display);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 800;
   display: grid;
   place-items: center;
@@ -197,10 +204,10 @@
 }
 
 .mambu-sidebar nav button.active {
-  background: linear-gradient(100deg, #1767d8, #0d4cae);
+  background: var(--ma-accent);
   color: #ffffff;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(23, 103, 216, 0.22);
+  box-shadow: 0 2px 8px rgba(0, 104, 181, 0.22);
 }
 
 .mambu-sidebar nav button.active svg {
@@ -310,11 +317,10 @@
 }
 
 .mambu-topbar {
-  height: 68px;
+  height: 60px;
   background: var(--ma-surface);
   border-bottom: 1px solid var(--ma-rail-border);
-  box-shadow: 0 2px 8px rgba(23, 54, 91, 0.03);
-  padding: 0 26px;
+  padding: 0 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -652,16 +658,16 @@
   justify-content: space-between;
   gap: 20px;
   padding: 18px 22px;
-  background: linear-gradient(110deg, #ffffff, #f0f6ff);
-  border: 1px solid #dce7f4;
-  border-radius: 10px;
-  box-shadow: 0 5px 18px rgba(28, 62, 100, 0.04);
+  background: var(--ma-surface);
+  border: 1px solid var(--ma-border);
+  border-radius: 12px;
 }
 
 .mambu-welcome small {
   display: block;
-  font-size: 10px;
-  font-weight: 800;
+  font-family: var(--ma-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--ma-accent);
   margin-bottom: 4px;
@@ -680,26 +686,27 @@
 }
 
 .mambu-welcome-mark {
-  width: 48px;
-  height: 48px;
-  border-radius: 11px;
-  background: #eaf3ff;
-  border: 1px solid #cfe2fc;
-  color: var(--ma-primary);
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--ma-accent-soft);
+  border: 1px solid var(--ma-accent-line);
+  color: var(--ma-accent);
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
 
 .mambu-global-lookup {
-  background: linear-gradient(135deg, #0d1d33, #112642);
-  border: 1px solid rgba(108, 151, 211, 0.26);
+  background: #0a1628;
+  border: 1px solid rgba(15, 23, 42, 0.2);
   color: #ffffff;
-  border-radius: 11px;
+  border-radius: 14px;
   padding: 20px 22px;
   display: grid;
   gap: 14px;
-  box-shadow: 0 8px 24px rgba(13, 29, 51, 0.14);
+  background-image: radial-gradient(rgba(96, 165, 250, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
 .mambu-global-lookup-head {
@@ -711,10 +718,11 @@
 
 .mambu-global-lookup-head span {
   display: block;
-  font-size: 10px;
-  font-weight: 700;
+  font-family: var(--ma-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
   letter-spacing: 0.08em;
-  color: #72b5ff;
+  color: #60a5fa;
   margin-bottom: 4px;
 }
 
@@ -727,12 +735,12 @@
 
 .mambu-global-lookup-head p {
   font-size: 12.5px;
-  color: #b7c9e0;
+  color: rgba(248, 250, 252, 0.72);
   margin: 0;
 }
 
 .mambu-global-lookup-head svg {
-  color: #72b5ff;
+  color: #60a5fa;
   flex-shrink: 0;
 }
 
@@ -746,8 +754,8 @@
 .mambu-global-lookup-form input {
   min-height: 40px;
   padding: 8px 12px;
-  border: 1px solid rgba(132, 164, 209, 0.28);
-  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
   background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
   font-family: var(--ma-font-body);
@@ -755,30 +763,30 @@
 }
 
 .mambu-global-lookup-form select option {
-  background: #0d1d33;
+  background: #0a1628;
   color: #ffffff;
 }
 
 .mambu-global-lookup-form input::placeholder {
-  color: #96abc5;
+  color: rgba(248, 250, 252, 0.45);
 }
 
 .mambu-global-lookup-form button {
   min-height: 40px;
-  padding: 8px 17px;
-  border: 1px solid #2379ee;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #2587ff, #1765dc);
+  padding: 8px 18px;
+  border: 1px solid #0068B5;
+  border-radius: 9px;
+  background: #0068B5;
   color: #ffffff;
   font-family: var(--ma-font-body);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .mambu-global-lookup-form button:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background: #005494;
 }
 
 .mambu-global-results {
@@ -840,33 +848,47 @@
   margin: 0;
 }
 
-/* ---------- Interactive KPI Stat Cards ---------- */
+/* ---------- Unified Architectural KPI Metric Bar ---------- */
 .mambu-stat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 0;
+  background: var(--ma-surface);
+  border: 1px solid var(--ma-border);
+  border-radius: 12px;
+  overflow: hidden;
 }
 
 .mambu-stat-grid article,
 .mambu-stat-grid .mambu-stat-card {
+  position: relative;
   width: 100%;
-  background: var(--ma-surface);
-  border: 1px solid #e0e8f0;
-  border-radius: 10px;
-  padding: 16px 18px;
-  box-shadow: 0 3px 12px rgba(23, 54, 91, 0.035);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 18px 20px;
   display: grid;
   gap: 6px;
   text-align: left;
   font: inherit;
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 0.15s ease;
+}
+
+.mambu-stat-grid article:not(:last-child)::after,
+.mambu-stat-grid .mambu-stat-card:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 14px;
+  right: 0;
+  bottom: 14px;
+  width: 1px;
+  background: var(--ma-border);
 }
 
 .mambu-stat-grid article:hover,
 .mambu-stat-grid .mambu-stat-card:hover {
-  border-color: var(--ma-accent-line);
-  box-shadow: 0 6px 18px rgba(18, 102, 195, 0.08);
+  background: var(--ma-bg);
 }
 
 .mambu-stat-grid article span,
@@ -1127,8 +1149,8 @@
 }
 
 .mambu-count-row button.active {
-  border-color: var(--ma-primary);
-  background: linear-gradient(135deg, #2587ff, #1765dc);
+  border-color: var(--ma-accent);
+  background: var(--ma-accent);
   color: #ffffff;
 }
 
@@ -1236,14 +1258,15 @@
 
 .mambu-action.good,
 .mambu-save {
-  background: linear-gradient(135deg, #2587ff, #1765dc);
-  border-color: #2379ee;
+  background: var(--ma-accent);
+  border-color: var(--ma-accent);
   color: #ffffff;
 }
 
 .mambu-action.good:hover:not(:disabled),
 .mambu-save:hover:not(:disabled) {
-  filter: brightness(1.05);
+  background: var(--ma-accent-hover);
+  border-color: var(--ma-accent-hover);
   color: #ffffff;
 }
 
@@ -1561,8 +1584,8 @@
 }
 
 .mambu-method-switch button.active {
-  border-color: #2379ee;
-  background: linear-gradient(135deg, #2587ff, #1765dc);
+  border-color: var(--ma-accent);
+  background: var(--ma-accent);
   color: #ffffff;
 }
 
@@ -2361,9 +2384,9 @@
   gap: 6px;
   min-height: 36px;
   padding: 0 14px;
-  border: 1px solid #2379ee;
+  border: 1px solid var(--ma-accent);
   border-radius: 8px;
-  background: linear-gradient(135deg, #2587ff, #1765dc);
+  background: var(--ma-accent);
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 600;
@@ -2403,6 +2426,12 @@
 @media (max-width: 1120px) {
   .mambu-stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mambu-stat-grid article:nth-child(2)::after {
+    display: none;
+  }
+  .mambu-stat-grid article:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--ma-border);
   }
 
   .mambu-panel-grid,
@@ -2472,5 +2501,18 @@
   .mambu-kyc-grid,
   .mambu-kyc-meta {
     grid-template-columns: 1fr;
+  }
+  .mambu-stat-grid article:not(:last-child)::after {
+    display: none;
+  }
+  .mambu-stat-grid article:not(:last-child) {
+    border-bottom: 1px solid var(--ma-border);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mambu-shell * {
+    transition: none !important;
+    animation: none !important;
   }
 }

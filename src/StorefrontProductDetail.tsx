@@ -1,40 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown, Heart, ShieldCheck, ShoppingCart, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Heart, ShieldCheck, Store } from 'lucide-react';
+import { fallbackProductImage, type LiveProduct } from './storefrontMedia';
+import { StorefrontImage } from './StorefrontImage';
 
-export type LiveProduct = {
-  id: string;
-  name: string;
-  description: string;
-  category: string;
-  type: string;
-  price: number;
-  currency: string;
-  stockQuantity: number | null;
-  active: boolean;
-  spotlight?: boolean;
-  testProduct?: boolean;
-  sku?: string;
-  images?: string[];
-  imageUrl?: string;
-  ratingAverage?: number;
-  ratingCount?: number;
-  catalogRating?: number;
-  catalogRatingCount?: number;
-};
-
-export function fallbackProductImage(label: string) {
-  const safe = String(label || 'Product').replace(/[<>&"]/g, '').slice(0, 42);
-  const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480">' +
-    '<rect width="640" height="480" fill="#f1f5f9"/>' +
-    '<rect x="225" y="105" width="190" height="170" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>' +
-    '<path d="M275 225l45-55 38 42 25-28 38 41" fill="none" stroke="#94a3b8" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>' +
-    '<circle cx="360" cy="145" r="12" fill="#94a3b8"/>' +
-    '<text x="320" y="335" font-family="sans-serif" font-size="20" fill="#64748b" text-anchor="middle">' +
-    safe +
-    '</text></svg>';
-  return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
-}
+export { fallbackProductImage, type LiveProduct };
 
 async function readJsonSafe(response: Response) {
   const raw = await response.text();
@@ -52,119 +21,6 @@ async function readJsonSafe(response: Response) {
   return data;
 }
 
-function trimClause(text: string, maxLen = 115) {
-  const clean = text.replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxLen) return clean;
-  const slice = clean.slice(0, maxLen);
-  const lastSpace = slice.lastIndexOf(' ');
-  const cut = lastSpace > Math.floor(maxLen * 0.55) ? slice.slice(0, lastSpace) : slice;
-  return cut.replace(/[.,;:\-–—]+$/, '') + '…';
-}
-
-function parseDescriptionSegments(rawDescription?: string) {
-  const clean = String(rawDescription || '').replace(/\r\n/g, '\n').trim();
-  if (!clean) {
-    return { bullets: [] as string[], kvRows: [] as { label: string; value: string }[] };
-  }
-
-  let segments = clean
-    .split(/\n+|(?:\s*[•●▪■►✓✔]\s*)|(?:\s+-\s+(?=[A-Z0-9]))/)
-    .map((line) => line.replace(/^[\s\-*•●▪■►✓✔]+|^\d+[.)]\s+/, '').trim())
-    .filter(Boolean);
-
-  if (segments.length === 1) {
-    const single = segments[0];
-    if (single.includes(';')) {
-      segments = single.split(/;\s*/).map((s) => s.trim()).filter(Boolean);
-    } else if (single.length > 70) {
-      const sentenceSplit = single
-        .split(/(?<=[.!?])\s+(?=[A-Z0-9])/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      if (sentenceSplit.length > 1) {
-        segments = sentenceSplit;
-      } else if (single.includes(', ') && single.split(', ').length >= 3) {
-        segments = single.split(/,\s+/).map((s) => s.trim()).filter(Boolean);
-      }
-    }
-  }
-
-  const kvRows: { label: string; value: string }[] = [];
-  const bullets: string[] = [];
-
-  for (const item of segments) {
-    const kvMatch = item.match(/^([A-Za-z0-9][A-Za-z0-9 /&(),'-]{1,34}):\s+(.+)$/);
-    if (kvMatch && !/^https?$/i.test(kvMatch[1].trim())) {
-      kvRows.push({ label: kvMatch[1].trim(), value: kvMatch[2].trim() });
-    } else {
-      bullets.push(item);
-    }
-  }
-
-  return { bullets, kvRows };
-}
-
-function ProductDescription({ rawDescription, productId }: { rawDescription?: string; productId: string }) {
-  const [expanded, setExpanded] = useState(false);
-
-  useEffect(() => {
-    setExpanded(false);
-  }, [productId]);
-
-  const { bullets, kvRows } = parseDescriptionSegments(rawDescription);
-
-  if (!bullets.length && !kvRows.length) {
-    return <p>No additional description provided.</p>;
-  }
-
-  const maxBullets = kvRows.length > 0 ? 2 : 3;
-  const maxRows = bullets.length > 0 ? 3 : 4;
-
-  const visibleBullets = expanded ? bullets : bullets.slice(0, maxBullets).map((b) => trimClause(b, 115));
-  const visibleRows = expanded
-    ? kvRows
-    : kvRows.slice(0, maxRows).map((r) => ({ label: r.label, value: trimClause(r.value, 90) }));
-
-  const isTruncated =
-    bullets.length > maxBullets ||
-    kvRows.length > maxRows ||
-    bullets.slice(0, maxBullets).some((b) => b.replace(/\s+/g, ' ').trim().length > 115) ||
-    kvRows.slice(0, maxRows).some((r) => r.value.replace(/\s+/g, ' ').trim().length > 90);
-
-  return (
-    <div className="sf-desc-structured">
-      {visibleBullets.length > 0 && (
-        <ul className="sf-desc-bullets">
-          {visibleBullets.map((item, idx) => (
-            <li key={idx}>{item}</li>
-          ))}
-        </ul>
-      )}
-      {visibleRows.length > 0 && (
-        <table className="sf-desc-table">
-          <tbody>
-            {visibleRows.map((row, idx) => (
-              <tr key={idx}>
-                <th scope="row">{row.label}</th>
-                <td>{row.value}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {isTruncated && (
-        <button
-          type="button"
-          className="sf-desc-toggle"
-          onClick={() => setExpanded((prev) => !prev)}
-        >
-          {expanded ? 'Show less' : 'Read full description'}
-        </button>
-      )}
-    </div>
-  );
-}
-
 export function StorefrontProductDetail({
   product,
   products,
@@ -176,8 +32,6 @@ export function StorefrontProductDetail({
   onOpen,
   saved,
   onToggleSaved,
-  totalCartUnits = 0,
-  onGoToCart,
 }: {
   product: LiveProduct;
   products: LiveProduct[];
@@ -189,8 +43,6 @@ export function StorefrontProductDetail({
   onOpen: (p: LiveProduct) => void;
   saved: boolean;
   onToggleSaved: () => void;
-  totalCartUnits?: number;
-  onGoToCart?: () => void;
 }) {
   const [imageIndex, setImageIndex] = useState(0);
   const [reviews, setReviews] = useState<any[]>([]);
@@ -204,8 +56,7 @@ export function StorefrontProductDetail({
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [quantity, setQuantity] = useState(1);
 
-  const effectiveStock = product.stockQuantity !== null && product.stockQuantity > 0 ? product.stockQuantity : null;
-  const maxAdd = Math.max(0, Math.min(99, effectiveStock ?? 99) - cartQuantity);
+  const maxAdd = Math.max(0, Math.min(99, product.stockQuantity ?? 99) - cartQuantity);
 
   useEffect(() => {
     setQuantity(1);
@@ -327,9 +178,9 @@ export function StorefrontProductDetail({
             <ArrowLeft size={15} /> Back to shop
           </button>
           <span aria-hidden="true">/</span>
-          <span className="sf-crumb-cat">{product.category || 'Products'}</span>
-          <span className="sf-crumb-sep" aria-hidden="true">/</span>
-          <strong className="sf-crumb-product">{product.name}</strong>
+          <span>{product.category || 'Products'}</span>
+          <span aria-hidden="true">/</span>
+          <strong>{product.name}</strong>
         </nav>
 
         <div className="sf-pdp-layout">
@@ -348,16 +199,13 @@ export function StorefrontProductDetail({
                 }
               }}
             >
-              <img
-                src={images[imageIndex] || fallbackProductImage(product.name)}
+              <StorefrontImage
+                src={images[imageIndex]}
                 alt={product.name}
-                loading="eager"
-                decoding="async"
-                fetchPriority="high"
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  e.currentTarget.src = fallbackProductImage(product.name);
-                }}
+                preferredWidth={800}
+                responsiveWidths={[400, 640, 800, 1080]}
+                sizes="(max-width: 900px) 94vw, 560px"
+                eager
               />
               {images.length > 1 && (
                 <>
@@ -380,19 +228,6 @@ export function StorefrontProductDetail({
                   <span className="sf-pdp-counter">
                     {imageIndex + 1} / {images.length}
                   </span>
-                  <div className="sf-pdp-dots" role="tablist" aria-label="Product images">
-                    {images.map((src, i) => (
-                      <button
-                        type="button"
-                        key={src + '-dot-' + i}
-                        role="tab"
-                        aria-selected={imageIndex === i}
-                        aria-label={`Image ${i + 1}`}
-                        className={imageIndex === i ? 'active' : ''}
-                        onClick={() => setImageIndex(i)}
-                      />
-                    ))}
-                  </div>
                 </>
               )}
             </div>
@@ -407,13 +242,13 @@ export function StorefrontProductDetail({
                     aria-label={`View image ${i + 1}`}
                     onClick={() => setImageIndex(i)}
                   >
-                    <img
+                    <StorefrontImage
                       src={src}
                       alt={`${product.name} view ${i + 1}`}
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = fallbackProductImage(product.name);
-                      }}
+                      fallbackLabel={product.name}
+                      preferredWidth={180}
+                      responsiveWidths={[120, 180, 240]}
+                      sizes="90px"
                     />
                   </button>
                 ))}
@@ -432,9 +267,9 @@ export function StorefrontProductDetail({
               <h1>{product.name}</h1>
               <div className="sf-pdp-submeta">
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Stars value={summary.average || Number(product.catalogRating || 0)} />
-                  <strong>{summary.average ? summary.average.toFixed(1) : Number(product.catalogRating || 0) ? Number(product.catalogRating).toFixed(1) : 'New'}</strong>
-                  <span>{summary.count ? `(${summary.count} verified ratings)` : Number(product.catalogRating || 0) ? 'Catalogue rating' : 'No ratings yet'}</span>
+                  <Stars value={summary.average} />
+                  <strong>{summary.average ? summary.average.toFixed(1) : 'New'}</strong>
+                  <span>({summary.count} verified ratings)</span>
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="sf-mono">SKU {product.sku || product.id.slice(0, 8).toUpperCase()}</span>
@@ -444,17 +279,21 @@ export function StorefrontProductDetail({
             <section className="sf-pdp-purchase-box">
               <div className="sf-pdp-price-row">
                 <strong className="sf-pdp-price">KES {product.price.toLocaleString('en-KE')}</strong>
-                <span className="sf-pdp-stock-text">
-                  {effectiveStock === null ? 'Available' : `${effectiveStock} in stock`}
+                <span className={`sf-pdp-stock-text ${product.stockQuantity === 0 ? 'out' : ''}`}>
+                  {product.stockQuantity === 0
+                    ? 'Out of stock'
+                    : product.stockQuantity === null
+                    ? 'Available'
+                    : `${product.stockQuantity} in stock`}
                 </span>
               </div>
               <div className="sf-pdp-stock-track" aria-hidden="true">
                 <i
                   style={{
                     width:
-                      effectiveStock === null
+                      product.stockQuantity === null
                         ? '100%'
-                        : `${Math.max(12, Math.min(100, effectiveStock))}%`,
+                        : `${Math.max(0, Math.min(100, product.stockQuantity))}%`,
                   }}
                 />
               </div>
@@ -462,7 +301,7 @@ export function StorefrontProductDetail({
               <div className="sf-qty-row">
                 <div className="sf-qty-label">
                   Quantity
-                  <small>{maxAdd === 0 ? `Max in cart (${cartQuantity})` : `${maxAdd} available to add`}</small>
+                  <small>{maxAdd === 0 ? 'No more units available' : `${maxAdd} available to add`}</small>
                 </div>
                 <div className="sf-stepper">
                   <button
@@ -492,7 +331,7 @@ export function StorefrontProductDetail({
                   disabled={maxAdd === 0}
                   onClick={handleAddToCart}
                 >
-                  {maxAdd === 0 ? `Max in cart (${cartQuantity})` : addedFeedback ? 'Added to cart' : 'Add to cart'}
+                  {maxAdd === 0 ? 'Out of stock' : addedFeedback ? 'Added to cart' : 'Add to cart'}
                 </button>
                 <button
                   type="button"
@@ -512,57 +351,46 @@ export function StorefrontProductDetail({
               </div>
             </section>
 
-            <details className="sf-pdp-accordion">
-              <summary>
-                <span>Description</span>
-                <ChevronDown size={16} className="sf-pdp-chevron" />
-              </summary>
-              <div className="sf-pdp-accordion-body">
-                <ProductDescription rawDescription={product.description} productId={product.id} />
-              </div>
-            </details>
+            <section className="sf-pdp-block">
+              <h2>Description</h2>
+              <p>{product.description || 'The seller has not added a product description yet.'}</p>
+            </section>
 
-            <details className="sf-pdp-accordion">
-              <summary>
-                <span>Specifications</span>
-                <ChevronDown size={16} className="sf-pdp-chevron" />
-              </summary>
-              <div className="sf-pdp-accordion-body">
-                <div className="sf-specs-grid">
-                  <div>
-                    <span>Condition</span>
-                    <strong>{(product as any).condition || 'Not specified'}</strong>
-                  </div>
-                  <div>
-                    <span>Category</span>
-                    <strong>{product.category || 'Product'}</strong>
-                  </div>
-                  <div>
-                    <span>SKU</span>
-                    <strong className="sf-mono">{product.sku || product.id.slice(0, 8).toUpperCase()}</strong>
-                  </div>
-                  <div>
-                    <span>Availability</span>
-                    <strong>
-                      {effectiveStock === null ? 'Available' : `${effectiveStock} in stock`}
-                    </strong>
-                  </div>
+            <section className="sf-pdp-block">
+              <h2>Specifications</h2>
+              <div className="sf-specs-grid">
+                <div>
+                  <span>Condition</span>
+                  <strong>{(product as any).condition || 'Not specified'}</strong>
+                </div>
+                <div>
+                  <span>Category</span>
+                  <strong>{product.category || 'Product'}</strong>
+                </div>
+                <div>
+                  <span>SKU</span>
+                  <strong className="sf-mono">{product.sku || product.id.slice(0, 8).toUpperCase()}</strong>
+                </div>
+                <div>
+                  <span>Availability</span>
+                  <strong>
+                    {product.stockQuantity === 0
+                      ? 'Out of stock'
+                      : product.stockQuantity === null
+                      ? 'Available'
+                      : `${product.stockQuantity} in stock`}
+                  </strong>
                 </div>
               </div>
-            </details>
+            </section>
 
-            <details className="sf-pdp-accordion">
-              <summary>
-                <span>Delivery &amp; Returns</span>
-                <ChevronDown size={16} className="sf-pdp-chevron" />
-              </summary>
-              <div className="sf-pdp-accordion-body">
-                <p>
-                  Delivery arrangements and charges are confirmed with {shopName || 'the shop'} before payment. Review
-                  the shop's delivery and return policies before placing your order.
-                </p>
-              </div>
-            </details>
+            <section className="sf-pdp-block">
+              <h2>Delivery &amp; Returns</h2>
+              <p>
+                Delivery arrangements and charges are confirmed with {shopName || 'the shop'} before payment. Review the
+                shop's delivery and return policies before placing your order.
+              </p>
+            </section>
 
             <div className="sf-pdp-seller-row">
               <span className="sf-assurance-icon">
@@ -673,77 +501,48 @@ export function StorefrontProductDetail({
               </div>
             </div>
             <div className="sf-product-grid" ref={relatedTrackRef}>
-              {related.map((p) => {
-                const relHasStock = p.stockQuantity !== null && p.stockQuantity > 0;
-                return (
-                  <article className="sf-card" key={p.id}>
-                    <button
-                      type="button"
-                      className="sf-card-open"
-                      onClick={() => onOpen(p)}
-                      aria-label={`View ${p.name}`}
-                    >
-                      <span className="sf-card-media">
-                        <img
-                          src={p.images?.[0] || p.imageUrl || fallbackProductImage(p.name)}
-                          alt={p.name}
-                          loading="lazy"
-                          onError={(e) => {
-                            e.currentTarget.onerror = null;
-                            e.currentTarget.src = fallbackProductImage(p.name);
-                          }}
-                        />
-                      </span>
-                      <div className="sf-card-body">
-                        <span className="sf-card-cat">{p.category || 'Product'}</span>
-                        <span className="sf-card-title">{p.name}</span>
-                        <div className="sf-card-meta-row">
-                          <strong className="sf-card-price">KES {p.price.toLocaleString('en-KE')}</strong>
-                          <small className="sf-card-stock">
-                            {relHasStock ? `${p.stockQuantity} left` : 'Available'}
-                          </small>
-                        </div>
+              {related.map((p) => (
+                <article className="sf-card" key={p.id}>
+                  <button
+                    type="button"
+                    className="sf-card-open"
+                    onClick={() => onOpen(p)}
+                    aria-label={`View ${p.name}`}
+                  >
+                    <span className="sf-card-media">
+                      <StorefrontImage
+                        src={p.images?.[0] || p.imageUrl}
+                        alt={p.name}
+                        preferredWidth={360}
+                        responsiveWidths={[240, 360, 540, 720]}
+                        sizes="(max-width: 520px) 46vw, (max-width: 960px) 31vw, 260px"
+                      />
+                    </span>
+                    <div className="sf-card-body">
+                      <span className="sf-card-cat">{p.category || 'Product'}</span>
+                      <span className="sf-card-title">{p.name}</span>
+                      <div className="sf-card-meta-row">
+                        <strong className="sf-card-price">KES {p.price.toLocaleString('en-KE')}</strong>
+                        <small className={`sf-card-stock ${p.stockQuantity === 0 ? 'out' : ''}`}>
+                          {p.stockQuantity === 0
+                            ? 'Out of stock'
+                            : p.stockQuantity == null
+                            ? 'Available'
+                            : `${p.stockQuantity} left`}
+                        </small>
                       </div>
-                    </button>
-                    <div className="sf-card-foot">
-                      <button type="button" className="sf-card-add" onClick={() => onOpen(p)}>
-                        View product <ArrowRight size={14} style={{ display: 'inline', verticalAlign: 'middle' }} />
-                      </button>
                     </div>
-                  </article>
-                );
-              })}
+                  </button>
+                  <div className="sf-card-foot">
+                    <button type="button" className="sf-card-add" onClick={() => onOpen(p)}>
+                      View product <ArrowRight size={14} style={{ display: 'inline', verticalAlign: 'middle' }} />
+                    </button>
+                  </div>
+                </article>
+              ))}
             </div>
           </section>
         )}
-      </div>
-
-      <div className="sf-pdp-sticky-bar">
-        <div className="sf-pdp-sticky-price">
-          <small>{quantity > 1 ? `Total (${quantity})` : 'Unit price'}</small>
-          <strong>KES {(product.price * quantity).toLocaleString('en-KE')}</strong>
-        </div>
-        <div className="sf-pdp-sticky-actions">
-          {totalCartUnits > 0 && onGoToCart && (
-            <button
-              type="button"
-              className="sf-btn sf-btn-secondary sf-pdp-sticky-cart"
-              onClick={onGoToCart}
-              aria-label={`Go to cart (${totalCartUnits} items)`}
-            >
-              <ShoppingCart size={16} />
-              <span>{totalCartUnits}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className="sf-btn sf-btn-accent sf-pdp-sticky-cta"
-            disabled={maxAdd === 0}
-            onClick={handleAddToCart}
-          >
-            {maxAdd === 0 ? `Max (${cartQuantity})` : addedFeedback ? 'Added ✓' : 'Add to cart'}
-          </button>
-        </div>
       </div>
     </section>
   );

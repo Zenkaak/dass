@@ -15,6 +15,9 @@ import {
   parseCsvCatalogue,
   parseJsonCatalogue,
   resolveParentCategory,
+  type ClassifiedCatalogueRow,
+  type ExistingProductIndexItem,
+  type ImportMode,
   type ParsedCatalogueRow,
 } from './bulkCatalogueParser';
 import './bulk-importer.css';
@@ -29,8 +32,19 @@ type BulkCatalogueImporterProps = {
   mode: 'seller' | 'admin';
   tenants?: TenantOption[];
   initialTenantId?: string;
-  existingProducts?: Array<{ name?: string; sku?: string | null }>;
+  existingProducts?: Array<{
+    id?: string;
+    name?: string;
+    sku?: string | null;
+    price?: number | null;
+    stock?: number | null;
+    stock_quantity?: number | null;
+    isActive?: boolean;
+    is_active?: boolean;
+    category?: string;
+  }>;
   onUploadImage?: (file: File) => Promise<string>;
+  onExportCsv?: () => Promise<void> | void;
   onImported: () => Promise<void> | void;
   onClose?: () => void;
 };
@@ -64,6 +78,7 @@ export function BulkCatalogueImporter({
   initialTenantId = '',
   existingProducts,
   onUploadImage,
+  onExportCsv,
   onImported,
   onClose,
 }: BulkCatalogueImporterProps) {
@@ -72,6 +87,7 @@ export function BulkCatalogueImporter({
   );
   const [dedupSkus, setDedupSkus] = useState<Set<string>>(() => new Set());
   const [dedupNames, setDedupNames] = useState<Set<string>>(() => new Set());
+  const [existingItems, setExistingItems] = useState<ExistingProductIndexItem[]>([]);
   const [indexTotal, setIndexTotal] = useState<number>(0);
   const [loadingIndex, setLoadingIndex] = useState(false);
 
@@ -79,16 +95,22 @@ export function BulkCatalogueImporter({
   const [zipName, setZipName] = useState('');
   const [imageFiles, setImageFiles] = useState<Record<string, File>>({});
   const [parsedRows, setParsedRows] = useState<ParsedCatalogueRow[]>([]);
+  const [importMode, setImportMode] = useState<ImportMode>(
+    mode === 'seller' ? 'upsert' : 'create_only'
+  );
   const [categoryMode, setCategoryMode] = useState<'file' | 'override'>('file');
   const [defaultCategory, setDefaultCategory] = useState('');
-  const [publishOnImport, setPublishOnImport] = useState(true);
+  const [visibilityMode, setVisibilityMode] = useState<'keep' | 'published' | 'hidden'>(
+    mode === 'seller' ? 'keep' : 'published'
+  );
   const [skipDuplicates, setSkipDuplicates] = useState(true);
-  const [rowFilter, setRowFilter] = useState<'all' | 'ready' | 'duplicate' | 'invalid'>('all');
+  const [rowFilter, setRowFilter] = useState<'all' | 'ready' | 'update' | 'skipped' | 'invalid'>('all');
   const [isDragging, setIsDragging] = useState(false);
 
   const [error, setError] = useState('');
   const [resultMessage, setResultMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0, batch: 0, batches: 0 });
 
   useEffect(() => {
@@ -109,6 +131,7 @@ export function BulkCatalogueImporter({
       if (mode === 'admin' && !selectedTenantId) {
         setDedupSkus(new Set());
         setDedupNames(new Set());
+        setExistingItems([]);
         setIndexTotal(0);
         return;
       }
@@ -116,14 +139,27 @@ export function BulkCatalogueImporter({
       if (mode === 'seller' && existingProducts && existingProducts.length > 0) {
         const skus = new Set<string>();
         const names = new Set<string>();
+        const mapped: ExistingProductIndexItem[] = [];
         for (const p of existingProducts) {
           const skuKey = String(p.sku || '').trim().toLowerCase();
           const nameKey = String(p.name || '').trim().replace(/\s+/g, ' ').toLowerCase();
           if (skuKey) skus.add(skuKey);
           if (nameKey) names.add(nameKey);
+          if (p.id || p.name) {
+            mapped.push({
+              id: String(p.id || ''),
+              name: String(p.name || ''),
+              sku: p.sku || '',
+              price: p.price ?? null,
+              stock: p.stock ?? p.stock_quantity ?? null,
+              isActive: p.isActive ?? p.is_active,
+              category: p.category || '',
+            });
+          }
         }
         setDedupSkus(skus);
         setDedupNames(names);
+        setExistingItems(mapped);
         setIndexTotal(existingProducts.length);
       }
 
@@ -138,9 +174,12 @@ export function BulkCatalogueImporter({
         if (!r.ok || !active) return;
         setDedupSkus(new Set<string>(Array.isArray(d.skus) ? d.skus : []));
         setDedupNames(new Set<string>(Array.isArray(d.names) ? d.names : []));
+        if (Array.isArray(d.items)) {
+          setExistingItems(d.items);
+        }
         setIndexTotal(Number(d.total || 0));
       } catch {
-        // Fallback to client-loaded products or authoritative server dedup on submit
+        // Fallback to client-loaded products or authoritative server matching on submit
       } finally {
         if (active) setLoadingIndex(false);
       }
@@ -150,6 +189,8 @@ export function BulkCatalogueImporter({
       active = false;
     };
   }, [mode, selectedTenantId, existingProducts]);
+
+  const effectiveImportMode: ImportMode = mode === 'seller' ? importMode : 'create_only';
 
   const effectiveRows = useMemo(() => {
     const withCategory = parsedRows.map((r) => {
@@ -167,7 +208,9 @@ export function BulkCatalogueImporter({
     return classifyCatalogueRows(withCategory, {
       existingSkus: dedupSkus,
       existingNames: dedupNames,
-      skipDuplicates,
+      existingItems,
+      skipDuplicates: effectiveImportMode === 'create_only' ? skipDuplicates : true,
+      importMode: effectiveImportMode,
       availableImageFiles: zipName ? imageFiles : undefined,
     });
   }, [
@@ -176,6 +219,8 @@ export function BulkCatalogueImporter({
     defaultCategory,
     dedupSkus,
     dedupNames,
+    existingItems,
+    effectiveImportMode,
     skipDuplicates,
     zipName,
     imageFiles,
@@ -183,21 +228,29 @@ export function BulkCatalogueImporter({
 
   const summary = useMemo(() => {
     let ready = 0;
+    let update = 0;
     let duplicateShop = 0;
     let duplicateFile = 0;
+    let unmatched = 0;
     let invalid = 0;
     for (const row of effectiveRows) {
       if (row.status === 'ready') ready++;
+      else if (row.status === 'update') update++;
       else if (row.status === 'duplicate_shop') duplicateShop++;
       else if (row.status === 'duplicate_file') duplicateFile++;
+      else if (row.status === 'unmatched') unmatched++;
       else invalid++;
     }
     return {
       total: effectiveRows.length,
       ready,
+      update,
+      actionable: ready + update,
       duplicates: duplicateShop + duplicateFile,
+      skipped: duplicateShop + duplicateFile + unmatched,
       duplicateShop,
       duplicateFile,
+      unmatched,
       invalid,
     };
   }, [effectiveRows]);
@@ -205,8 +258,13 @@ export function BulkCatalogueImporter({
   const filteredPreview = useMemo(() => {
     return effectiveRows.filter((r) => {
       if (rowFilter === 'ready') return r.status === 'ready';
-      if (rowFilter === 'duplicate') {
-        return r.status === 'duplicate_shop' || r.status === 'duplicate_file';
+      if (rowFilter === 'update') return r.status === 'update';
+      if (rowFilter === 'skipped') {
+        return (
+          r.status === 'duplicate_shop' ||
+          r.status === 'duplicate_file' ||
+          r.status === 'unmatched'
+        );
       }
       if (rowFilter === 'invalid') return r.status === 'invalid';
       return true;
@@ -219,7 +277,7 @@ export function BulkCatalogueImporter({
     setResultMessage('');
     const lower = file.name.toLowerCase();
     if (!lower.endsWith('.csv') && !lower.endsWith('.json')) {
-      setError('Upload a .csv or .json category file.');
+      setError('Upload a .csv or .json inventory file.');
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
@@ -305,17 +363,54 @@ export function BulkCatalogueImporter({
     }
   }
 
+  async function handleExportInventoryCsv() {
+    if (exportBusy) return;
+    if (onExportCsv) {
+      setExportBusy(true);
+      try {
+        await onExportCsv();
+      } catch (e: any) {
+        setError(e?.message || 'Could not export inventory CSV.');
+      } finally {
+        setExportBusy(false);
+      }
+      return;
+    }
+    setExportBusy(true);
+    setError('');
+    try {
+      const r = await fetch('/api/merchant?action=products-export', {
+        credentials: 'same-origin',
+      });
+      if (!r.ok) {
+        const errData = await readJsonSafe(r);
+        throw new Error(errData.error || 'Could not export inventory CSV.');
+      }
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'dasmarket-inventory.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      setError(e?.message || 'Could not export inventory CSV.');
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
   function downloadCsvTemplate() {
     const csv =
-      'Name,Category,Price,Stock,SKU,Condition,Description,Image URL,Image Filename\r\n' +
-      'Samsung Galaxy A16 128GB,Mobile Phones,20950,12,SAM-A16-128,New,"Dual SIM 5000mAh smartphone with 6.7 inch display",https://images.example.com/galaxy-a16.jpg,\r\n' +
-      'HP ProBook 450 G9 Core i5,Laptops,68500,5,HP-450-G9,New,"16GB RAM 512GB NVMe SSD business laptop",,\r\n';
+      'ID,SKU,Name,Category,Type,Price,Stock,Active,Condition,Description,Image URL,Image Filename\r\n' +
+      ',SAM-A16-128,Samsung Galaxy A16 128GB,Mobile Phones,physical,20950,12,true,New,"Dual SIM 5000mAh smartphone with 6.7 inch display",https://images.example.com/galaxy-a16.jpg,\r\n' +
+      ',HP-450-G9,HP ProBook 450 G9 Core i5,Laptops,physical,68500,5,true,New,"16GB RAM 512GB NVMe SSD business laptop",,\r\n';
     const url = URL.createObjectURL(
       new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
     );
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'dasmarket-category-template.csv';
+    a.download = 'dasmarket-inventory-template.csv';
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -356,11 +451,13 @@ export function BulkCatalogueImporter({
       return;
     }
 
-    const candidates = effectiveRows.filter((r) => r.status === 'ready');
+    const candidates = effectiveRows.filter(
+      (r) => r.status === 'ready' || r.status === 'update'
+    );
     if (!candidates.length) {
       setError(
-        summary.duplicates > 0
-          ? 'All parsed rows already exist in the shop or are duplicates. Nothing new to import.'
+        summary.skipped > 0
+          ? 'No rows matched for import or update. Check skipped rows or adjust the import mode.'
           : 'No valid products ready to import.'
       );
       return;
@@ -373,6 +470,7 @@ export function BulkCatalogueImporter({
     const BATCH_SIZE = 200;
     const totalBatches = Math.ceil(candidates.length / BATCH_SIZE);
     let totalImported = 0;
+    let totalUpdated = 0;
     let totalSkippedServer = 0;
 
     try {
@@ -394,12 +492,22 @@ export function BulkCatalogueImporter({
             imageKey = await onUploadImage(fileObj);
           }
 
+          const resolvedIsActive =
+            item.isActive !== null
+              ? item.isActive
+              : visibilityMode === 'keep'
+              ? item.status === 'ready'
+                ? true
+                : undefined
+              : visibilityMode === 'published';
+
           payloadRows.push({
+            id: item.id || item.matchedProduct?.id || '',
             row: item.row,
             name: item.name,
             price: item.price,
             description: item.description,
-            type: item.type,
+            type: item.hasType ? item.type : item.status === 'ready' ? item.type : '',
             stock: item.stock,
             sku: item.sku,
             category: item.category,
@@ -407,13 +515,14 @@ export function BulkCatalogueImporter({
             condition: item.condition,
             brand: item.brand,
             model: item.model,
+            sourceUrl: item.sourceUrl,
             rating: item.rating,
             reviewCount: item.reviewCount,
             spotlight: item.spotlight,
             specifications: item.specifications,
             images: item.images,
             imageKey,
-            isActive: publishOnImport,
+            ...(typeof resolvedIsActive === 'boolean' ? { isActive: resolvedIsActive } : {}),
           });
         }
 
@@ -431,6 +540,7 @@ export function BulkCatalogueImporter({
                 products: payloadRows,
               }
             : {
+                importMode: effectiveImportMode,
                 skipDuplicates,
                 products: payloadRows,
               };
@@ -447,7 +557,8 @@ export function BulkCatalogueImporter({
         }
 
         totalImported += Number(data.imported || 0);
-        totalSkippedServer += Number(data.skippedDuplicates || 0);
+        totalUpdated += Number(data.updated || 0);
+        totalSkippedServer += Number(data.skippedDuplicates || data.skipped || 0);
 
         setProgress({
           done: Math.min(candidates.length, i + slice.length),
@@ -457,14 +568,21 @@ export function BulkCatalogueImporter({
         });
       }
 
-      const skippedAll = summary.duplicates + totalSkippedServer;
-      setResultMessage(
-        `${totalImported} new product${totalImported === 1 ? '' : 's'} imported${
-          skippedAll
-            ? ` · ${skippedAll} duplicate${skippedAll === 1 ? '' : 's'} skipped`
-            : ''
-        }.`
-      );
+      const skippedAll = summary.skipped + totalSkippedServer;
+      const parts: string[] = [];
+      if (totalImported > 0) {
+        parts.push(`${totalImported} new product${totalImported === 1 ? '' : 's'} imported`);
+      }
+      if (totalUpdated > 0) {
+        parts.push(`${totalUpdated} existing item${totalUpdated === 1 ? '' : 's'} updated`);
+      }
+      if (!parts.length) {
+        parts.push('No inventory changes applied');
+      }
+      if (skippedAll > 0) {
+        parts.push(`${skippedAll} skipped`);
+      }
+      setResultMessage(parts.join(' · ') + '.');
       setParsedRows([]);
       setFileName('');
       setZipName('');
@@ -477,18 +595,96 @@ export function BulkCatalogueImporter({
     }
   }
 
+  function renderPriceCell(r: ClassifiedCatalogueRow) {
+    const prev = r.matchedProduct?.price;
+    if (r.status === 'update' && r.matchedProduct) {
+      if (r.price !== null && prev !== null && prev !== undefined) {
+        if (Math.round(r.price * 100) !== Math.round(prev * 100)) {
+          return (
+            <span className="bci-diff">
+              <span className="bci-diff-prev">KES {prev.toLocaleString('en-KE')}</span>
+              <span>→</span>
+              <span className="bci-diff-next">KES {r.price.toLocaleString('en-KE')}</span>
+            </span>
+          );
+        }
+        return `KES ${r.price.toLocaleString('en-KE')}`;
+      }
+      if (r.price !== null) {
+        return `KES ${r.price.toLocaleString('en-KE')}`;
+      }
+      if (prev !== null && prev !== undefined) {
+        return <span style={{ color: '#64748b' }}>Keep (KES {prev.toLocaleString('en-KE')})</span>;
+      }
+    }
+    return r.price !== null ? `KES ${r.price.toLocaleString('en-KE')}` : r.priceRaw || '—';
+  }
+
+  function renderStockCell(r: ClassifiedCatalogueRow) {
+    const prev = r.matchedProduct?.stock;
+    if (r.status === 'update' && r.matchedProduct) {
+      if (r.stock !== null) {
+        const prevLabel = prev === null || prev === undefined ? 'Untracked' : String(prev);
+        if (prev !== r.stock) {
+          return (
+            <span className="bci-diff">
+              <span className="bci-diff-prev">{prevLabel}</span>
+              <span>→</span>
+              <span className="bci-diff-next">{r.stock}</span>
+            </span>
+          );
+        }
+        return String(r.stock);
+      }
+      return (
+        <span style={{ color: '#64748b' }}>
+          Keep ({prev === null || prev === undefined ? 'Untracked' : prev})
+        </span>
+      );
+    }
+    if (r.stock !== null) return String(r.stock);
+    return <span style={{ color: '#64748b' }}>{r.stockRaw || 'Untracked'}</span>;
+  }
+
+  const submitLabel = busy
+    ? 'Applying changes…'
+    : summary.ready > 0 && summary.update > 0
+    ? `Import ${summary.ready.toLocaleString('en-KE')} new & update ${summary.update.toLocaleString('en-KE')} items`
+    : summary.update > 0
+    ? `Update ${summary.update.toLocaleString('en-KE')} inventory item${summary.update === 1 ? '' : 's'}`
+    : `Import ${summary.ready.toLocaleString('en-KE')} new product${summary.ready === 1 ? '' : 's'}`;
+
   return (
     <section className="bci-card" aria-label="Bulk catalogue importer">
       <div className="bci-head">
         <div>
-          <span className="bci-eyebrow">BULK CATALOGUE IMPORTER · CSV &amp; JSON</span>
-          <h3>Import category products with automatic duplicate skipping</h3>
+          <span className="bci-eyebrow">
+            {mode === 'seller'
+              ? 'INVENTORY CSV & JSON IMPORTER'
+              : 'BULK CATALOGUE IMPORTER · CSV & JSON'}
+          </span>
+          <h3>
+            {mode === 'seller'
+              ? 'Bulk upload products or update existing inventory'
+              : 'Import category products with automatic duplicate skipping'}
+          </h3>
           <p>
-            Upload category CSV or JSON files directly from your browser. Existing products
-            (matched by SKU or product name) and in-file duplicates are automatically skipped.
+            {mode === 'seller'
+              ? 'Export your current inventory CSV to update stock, prices, SKUs, and visibility in bulk, or upload a new CSV/JSON catalogue. Existing items match automatically by ID, SKU, or product name.'
+              : 'Upload category CSV or JSON files directly from your browser. Existing products (matched by SKU or product name) and in-file duplicates are automatically skipped.'}
           </p>
         </div>
         <div className="bci-head-actions">
+          {mode === 'seller' && (
+            <button
+              type="button"
+              className="bci-btn-ghost"
+              disabled={exportBusy}
+              onClick={handleExportInventoryCsv}
+            >
+              <Download size={14} /> {exportBusy ? 'Exporting…' : 'Export inventory CSV'}
+            </button>
+          )}
           <button type="button" className="bci-btn-ghost" onClick={downloadCsvTemplate}>
             <Download size={14} /> CSV template
           </button>
@@ -509,7 +705,7 @@ export function BulkCatalogueImporter({
       </div>
 
       <div className="bci-controls-grid">
-        {mode === 'admin' && (
+        {mode === 'admin' ? (
           <label className="bci-field">
             Target shop
             <select
@@ -522,6 +718,18 @@ export function BulkCatalogueImporter({
                   {t.name} (/{t.slug})
                 </option>
               ))}
+            </select>
+          </label>
+        ) : (
+          <label className="bci-field">
+            Import behavior
+            <select
+              value={importMode}
+              onChange={(e) => setImportMode(e.target.value as ImportMode)}
+            >
+              <option value="upsert">Add new products &amp; update existing inventory</option>
+              <option value="create_only">Add new products only (skip existing)</option>
+              <option value="update_only">Update existing inventory only (skip new)</option>
             </select>
           </label>
         )}
@@ -543,7 +751,7 @@ export function BulkCatalogueImporter({
             value={defaultCategory}
             onChange={(e) => setDefaultCategory(e.target.value)}
           >
-            <option value="">Keep file category / general shop</option>
+            <option value="">Keep existing / file category</option>
             {categorySelectOptions.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
@@ -553,28 +761,41 @@ export function BulkCatalogueImporter({
         </label>
 
         <label className="bci-field">
-          Initial visibility
+          Listing visibility
           <select
-            value={publishOnImport ? 'published' : 'hidden'}
-            onChange={(e) => setPublishOnImport(e.target.value === 'published')}
+            value={visibilityMode}
+            onChange={(e) =>
+              setVisibilityMode(e.target.value as 'keep' | 'published' | 'hidden')
+            }
           >
+            {mode === 'seller' && (
+              <option value="keep">Keep existing (publish new items)</option>
+            )}
             <option value="published">Published (live in storefront)</option>
-            <option value="hidden">Hidden (review in dashboard first)</option>
+            <option value="hidden">Hidden (draft / out of view)</option>
           </select>
         </label>
       </div>
 
       <div className="bci-check-row">
-        <label className="bci-check">
-          <input
-            type="checkbox"
-            checked={skipDuplicates}
-            onChange={(e) => setSkipDuplicates(e.target.checked)}
-          />
-          <span>
-            Skip duplicates automatically ({loadingIndex ? 'checking…' : `${indexTotal.toLocaleString('en-KE')} existing items indexed`})
+        {effectiveImportMode === 'create_only' ? (
+          <label className="bci-check">
+            <input
+              type="checkbox"
+              checked={skipDuplicates}
+              onChange={(e) => setSkipDuplicates(e.target.checked)}
+            />
+            <span>
+              Skip duplicates automatically ({loadingIndex ? 'checking…' : `${indexTotal.toLocaleString('en-KE')} existing items indexed`})
+            </span>
+          </label>
+        ) : (
+          <span className="bci-check" style={{ cursor: 'default', color: '#475569' }}>
+            {loadingIndex
+              ? 'Indexing shop inventory for matching…'
+              : `${indexTotal.toLocaleString('en-KE')} shop items indexed · Matches existing rows by ID, SKU, or product name`}
           </span>
-        </label>
+        )}
       </div>
 
       <div
@@ -605,13 +826,13 @@ export function BulkCatalogueImporter({
             <strong>
               {fileName
                 ? `${fileName} (${parsedRows.length.toLocaleString('en-KE')} rows)`
-                : 'Drop a category CSV or JSON file here'}
+                : 'Drop a CSV or JSON inventory file here'}
             </strong>
             <small>
-              Supports .json category arrays/objects and .csv spreadsheets up to 15 MB.
+              Supports full catalogues and partial stock/price CSVs (e.g. SKU, Price, Stock) up to 15 MB.
               {zipName
                 ? ` · Images ZIP: ${zipName} (${Object.keys(imageFiles).length} files)`
-                : ' Large catalogues upload automatically in batches.'}
+                : ' Large catalogues process in batches of 200.'}
             </small>
           </div>
         </div>
@@ -662,7 +883,7 @@ export function BulkCatalogueImporter({
         <div className="bci-progress-wrap" aria-live="polite">
           <div className="bci-progress-meta">
             <span>
-              Uploading batch {progress.batch} of {progress.batches}…
+              Processing batch {progress.batch} of {progress.batches}…
             </span>
             <span>
               {progress.done.toLocaleString('en-KE')} / {progress.total.toLocaleString('en-KE')}
@@ -685,12 +906,18 @@ export function BulkCatalogueImporter({
               <strong>{summary.total.toLocaleString('en-KE')}</strong>
             </div>
             <div className="bci-stat is-good">
-              <span>Ready to import</span>
+              <span>New products</span>
               <strong>{summary.ready.toLocaleString('en-KE')}</strong>
             </div>
+            {mode === 'seller' && (
+              <div className="bci-stat is-update">
+                <span>Inventory updates</span>
+                <strong>{summary.update.toLocaleString('en-KE')}</strong>
+              </div>
+            )}
             <div className="bci-stat is-skip">
-              <span>Duplicates skipped</span>
-              <strong>{summary.duplicates.toLocaleString('en-KE')}</strong>
+              <span>Skipped rows</span>
+              <strong>{summary.skipped.toLocaleString('en-KE')}</strong>
             </div>
             <div className="bci-stat is-bad">
               <span>Invalid rows</span>
@@ -714,12 +941,21 @@ export function BulkCatalogueImporter({
               >
                 New ({summary.ready})
               </button>
+              {mode === 'seller' && (
+                <button
+                  type="button"
+                  className={rowFilter === 'update' ? 'active' : ''}
+                  onClick={() => setRowFilter('update')}
+                >
+                  Updates ({summary.update})
+                </button>
+              )}
               <button
                 type="button"
-                className={rowFilter === 'duplicate' ? 'active' : ''}
-                onClick={() => setRowFilter('duplicate')}
+                className={rowFilter === 'skipped' ? 'active' : ''}
+                onClick={() => setRowFilter('skipped')}
               >
-                Duplicates ({summary.duplicates})
+                Skipped ({summary.skipped})
               </button>
               <button
                 type="button"
@@ -743,13 +979,14 @@ export function BulkCatalogueImporter({
                   <th>Product</th>
                   <th>Category</th>
                   <th>Price</th>
+                  <th>Stock</th>
                   <th>SKU</th>
-                  <th>Import status</th>
+                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredPreview.slice(0, 100).map((r) => (
-                  <tr key={`${r.row}-${r.name}-${r.sku}`}>
+                  <tr key={`${r.row}-${r.id}-${r.name}-${r.sku}`}>
                     <td>{r.row}</td>
                     <td>
                       {r.image ? (
@@ -759,13 +996,13 @@ export function BulkCatalogueImporter({
                       )}
                     </td>
                     <td>
-                      <strong>{r.name || '—'}</strong>
+                      <strong>{r.name || r.matchedProduct?.name || '—'}</strong>
+                      {r.id && <span className="bci-sub-cell">{r.id.slice(0, 8)}</span>}
                     </td>
-                    <td>{r.category || 'General'}</td>
-                    <td style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {r.price !== null ? `KES ${r.price.toLocaleString('en-KE')}` : r.priceRaw || '—'}
-                    </td>
-                    <td>{r.sku || '—'}</td>
+                    <td>{r.category || r.matchedProduct?.category || 'General'}</td>
+                    <td style={{ fontVariantNumeric: 'tabular-nums' }}>{renderPriceCell(r)}</td>
+                    <td style={{ fontVariantNumeric: 'tabular-nums' }}>{renderStockCell(r)}</td>
+                    <td>{r.sku || r.matchedProduct?.sku || '—'}</td>
                     <td>
                       <span className={`bci-status-text ${r.status}`}>{r.statusReason}</span>
                     </td>
@@ -793,14 +1030,10 @@ export function BulkCatalogueImporter({
             <button
               type="button"
               className="bci-btn-primary"
-              disabled={busy || summary.ready === 0}
+              disabled={busy || summary.actionable === 0}
               onClick={runImport}
             >
-              {busy
-                ? `Importing…`
-                : `Import ${summary.ready.toLocaleString('en-KE')} new product${
-                    summary.ready === 1 ? '' : 's'
-                  }`}
+              {submitLabel}
             </button>
           </div>
         </>

@@ -1,6 +1,6 @@
 import './storefront-redesign.css';
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Moon, ShieldCheck, Sun } from 'lucide-react';
 
 type Mode = 'login' | 'signup' | 'reset';
 
@@ -8,6 +8,8 @@ export function BuyerAuthPage({
   slug,
   shopName,
   initial = 'login',
+  theme = 'light',
+  onToggleTheme,
   onBack,
   onAuthenticated,
   onPolicyNavigate,
@@ -15,6 +17,8 @@ export function BuyerAuthPage({
   slug: string;
   shopName: string;
   initial?: Mode;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
   onBack: () => void;
   onAuthenticated: (user: any) => void;
   onPolicyNavigate: (page: string) => void;
@@ -138,7 +142,7 @@ export function BuyerAuthPage({
       : `Sign in to your ${shopName} buyer account.`;
 
   return (
-    <main className="sf-auth-shell">
+    <main className="sf-auth-shell" data-sf-theme={theme}>
       <section className="sf-auth-card" aria-labelledby="buyer-auth-title">
         <header className="sf-auth-top">
           <div className="sf-auth-brand">
@@ -150,9 +154,23 @@ export function BuyerAuthPage({
               <small>Buyer account</small>
             </div>
           </div>
-          <button className="sf-back-btn" type="button" onClick={onBack}>
-            <ArrowLeft size={15} /> Back to shop
-          </button>
+          <div className="sf-auth-top-actions">
+            {onToggleTheme && (
+              <button
+                type="button"
+                className="sf-theme-toggle-chip"
+                onClick={onToggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                aria-pressed={theme === 'dark'}
+                title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              >
+                {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              </button>
+            )}
+            <button className="sf-back-btn" type="button" onClick={onBack}>
+              <ArrowLeft size={15} /> Back to shop
+            </button>
+          </div>
         </header>
 
         {mode === 'signup' && (
