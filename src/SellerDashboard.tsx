@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bell,
+  Check,
   CircleAlert,
   CreditCard,
   Download,
@@ -17,6 +18,7 @@ import {
   Menu,
   MessageCircle,
   Package,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -25,6 +27,7 @@ import {
   ShoppingBag,
   Store,
   TicketPercent,
+  Trash2,
   Wallet,
   WalletCards,
   X,
@@ -250,6 +253,19 @@ export function SellerDashboard({
 
   const [testCatalogBusy, setTestCatalogBusy] = useState(false);
   const [productSearch, setProductSearch] = useState("");
+  const [productStockFilter, setProductStockFilter] = useState<
+    "all" | "published" | "hidden" | "low_stock" | "out_of_stock"
+  >("all");
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [bulkCategory, setBulkCategory] = useState("");
+  const [bulkStockValue, setBulkStockValue] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [quickEdit, setQuickEdit] = useState<{
+    id: string;
+    field: "price" | "stock";
+    value: string;
+  } | null>(null);
+  const [quickEditBusy, setQuickEditBusy] = useState(false);
   const [transactionSearch, setTransactionSearch] = useState("");
   const [showBulkImporter, setShowBulkImporter] = useState(false);
 
@@ -296,13 +312,17 @@ export function SellerDashboard({
   const [productStats, setProductStats] = useState<{
     totalProducts: number;
     activeProducts: number;
+    hiddenProducts: number;
     lowStockCount: number;
+    outOfStockCount: number;
     categories: Array<{ name: string; count: number }>;
     lowStockProducts: any[];
   }>({
     totalProducts: 0,
     activeProducts: 0,
+    hiddenProducts: 0,
     lowStockCount: 0,
+    outOfStockCount: 0,
     categories: [],
     lowStockProducts: [],
   });
@@ -382,13 +402,19 @@ export function SellerDashboard({
   const productsLoadedRef = useRef(false);
   const productDetailSeqRef = useRef(0);
 
-  async function fetchMerchantProductsPage(offsetVal = 0, searchTerm = productSearch, append = false) {
+  async function fetchMerchantProductsPage(
+    offsetVal = 0,
+    searchTerm = productSearch,
+    append = false,
+    filterVal = productStockFilter
+  ) {
     if (append) setLoadingMoreProducts(true);
     try {
       const params = new URLSearchParams({
         action: "products",
         limit: "50",
         offset: String(offsetVal),
+        filter: filterVal,
       });
       if (searchTerm.trim()) params.set("search", searchTerm.trim());
       const r = await fetch("/api/merchant?" + params.toString(), {
@@ -399,6 +425,7 @@ export function SellerDashboard({
       if (!r.ok) throw Error(d.error || "Could not load catalogue");
       const incoming: any[] = Array.isArray(d.products) ? d.products : [];
       if (d.shop) setShop(d.shop);
+      if (!append) setSelectedProductIds([]);
       setProducts((current: any[]) => {
         if (!append) return incoming;
         const known = new Set(current.map((item: any) => item.id));
@@ -407,7 +434,20 @@ export function SellerDashboard({
       setProductsTotal(Number(d.total ?? incoming.length));
       setProductsOffset(offsetVal + incoming.length);
       setProductsHasMore(Boolean(d.hasMore));
-      if (d.stats) setProductStats(d.stats);
+      if (d.stats) {
+        setProductStats({
+          totalProducts: Number(d.stats.totalProducts || 0),
+          activeProducts: Number(d.stats.activeProducts || 0),
+          hiddenProducts: Number(
+            d.stats.hiddenProducts ??
+              Math.max(0, Number(d.stats.totalProducts || 0) - Number(d.stats.activeProducts || 0))
+          ),
+          lowStockCount: Number(d.stats.lowStockCount || 0),
+          outOfStockCount: Number(d.stats.outOfStockCount || 0),
+          categories: Array.isArray(d.stats.categories) ? d.stats.categories : [],
+          lowStockProducts: Array.isArray(d.stats.lowStockProducts) ? d.stats.lowStockProducts : [],
+        });
+      }
       productsLoadedRef.current = true;
       return d;
     } finally {
@@ -471,7 +511,8 @@ export function SellerDashboard({
 
     const [r, o] = await Promise.all([
       fetch(
-        "/api/merchant?action=products&limit=50&offset=0" +
+        "/api/merchant?action=products&limit=50&offset=0&filter=" +
+          encodeURIComponent(productStockFilter) +
           (productSearch.trim() ? "&search=" + encodeURIComponent(productSearch.trim()) : ""),
         { credentials: "same-origin", cache: "no-store" }
       ),
@@ -481,11 +522,25 @@ export function SellerDashboard({
     if (!r.ok) throw Error(d.error || "Could not load catalogue");
     if (!o.ok) throw Error(od.error || "Could not load orders");
     setShop(d.shop);
+    setSelectedProductIds([]);
     setProducts(d.products || []);
     setProductsTotal(Number(d.total ?? (d.products || []).length));
     setProductsOffset((d.products || []).length);
     setProductsHasMore(Boolean(d.hasMore));
-    if (d.stats) setProductStats(d.stats);
+    if (d.stats) {
+      setProductStats({
+        totalProducts: Number(d.stats.totalProducts || 0),
+        activeProducts: Number(d.stats.activeProducts || 0),
+        hiddenProducts: Number(
+          d.stats.hiddenProducts ??
+            Math.max(0, Number(d.stats.totalProducts || 0) - Number(d.stats.activeProducts || 0))
+        ),
+        lowStockCount: Number(d.stats.lowStockCount || 0),
+        outOfStockCount: Number(d.stats.outOfStockCount || 0),
+        categories: Array.isArray(d.stats.categories) ? d.stats.categories : [],
+        lowStockProducts: Array.isArray(d.stats.lowStockProducts) ? d.stats.lowStockProducts : [],
+      });
+    }
     productsLoadedRef.current = true;
     setOrders(od.orders || []);
     setLoading(false);
@@ -731,10 +786,12 @@ export function SellerDashboard({
   useEffect(() => {
     if (!productsLoadedRef.current || tab !== "products") return;
     const timer = window.setTimeout(() => {
-      fetchMerchantProductsPage(0, productSearch, false).catch((e) => setError(e.message));
-    }, 250);
+      fetchMerchantProductsPage(0, productSearch, false, productStockFilter).catch((e) =>
+        setError(e.message)
+      );
+    }, 200);
     return () => window.clearTimeout(timer);
-  }, [productSearch, tab]);
+  }, [productSearch, productStockFilter, tab]);
 
   useEffect(() => {
     if (!routeOrderNumber) return;
@@ -1297,6 +1354,115 @@ export function SellerDashboard({
     setNotice(active ? "Product published." : "Product hidden from your shop.");
   }
 
+  function toggleProductSelection(id: string) {
+    setSelectedProductIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  function toggleSelectAllProducts(visibleIds: string[]) {
+    if (!visibleIds.length) return;
+    const allSelected = visibleIds.every((id) => selectedProductIds.includes(id));
+    if (allSelected) {
+      setSelectedProductIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedProductIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  }
+
+  async function runBulkProductAction(
+    operation: "publish" | "hide" | "delete" | "set_category" | "set_stock" | "adjust_stock",
+    opts?: { category?: string; stock?: string; delta?: number }
+  ) {
+    if (!selectedProductIds.length || bulkBusy) return;
+    if (
+      operation === "delete" &&
+      !window.confirm(
+        `Delete ${selectedProductIds.length} selected product${
+          selectedProductIds.length === 1 ? "" : "s"
+        }? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setBulkBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const payload: Record<string, any> = {
+        operation,
+        ids: selectedProductIds,
+      };
+      if (operation === "set_category") payload.category = opts?.category ?? bulkCategory;
+      if (operation === "set_stock") payload.stock = opts?.stock ?? bulkStockValue;
+      if (operation === "adjust_stock") payload.delta = opts?.delta ?? 0;
+      const r = await fetch("/api/merchant?action=products-batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload),
+      });
+      const d = await readApiResponse(r);
+      if (!r.ok) throw Error(d.error || "Bulk action failed.");
+      await fetchMerchantProductsPage(0, productSearch, false, productStockFilter);
+      setSelectedProductIds([]);
+      if (operation === "set_stock") setBulkStockValue("");
+      if (operation === "set_category") setBulkCategory("");
+      const actionLabel: Record<string, string> = {
+        publish: "published",
+        hide: "hidden",
+        delete: "deleted",
+        set_category: "categorised",
+        set_stock: "updated with new stock",
+        adjust_stock: "adjusted",
+      };
+      setNotice(`${Number(d.affected || 0)} product(s) ${actionLabel[operation] || "updated"}.`);
+    } catch (e: any) {
+      setError(e?.message || "Bulk update failed.");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function saveQuickEdit() {
+    if (!quickEdit || quickEditBusy) return;
+    setQuickEditBusy(true);
+    setError("");
+    try {
+      const payload =
+        quickEdit.field === "price"
+          ? { id: quickEdit.id, price: quickEdit.value }
+          : { id: quickEdit.id, stock: quickEdit.value.trim() === "" ? null : quickEdit.value };
+      const r = await fetch("/api/merchant?action=product-quick-update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload),
+      });
+      const d = await readApiResponse(r);
+      if (!r.ok) throw Error(d.error || "Could not update product.");
+      setProducts((prev) =>
+        prev.map((item) =>
+          String(item.id) === quickEdit.id
+            ? {
+                ...item,
+                price: d.price !== undefined ? Number(d.price) : item.price,
+                stockQuantity:
+                  d.stockQuantity !== undefined ? d.stockQuantity : item.stockQuantity,
+              }
+            : item
+        )
+      );
+      setQuickEdit(null);
+      setNotice(quickEdit.field === "price" ? "Price updated." : "Stock quantity updated.");
+      void fetchMerchantProductsPage(0, productSearch, false, productStockFilter);
+    } catch (e: any) {
+      setError(e?.message || "Quick update failed.");
+    } finally {
+      setQuickEditBusy(false);
+    }
+  }
+
   async function promptOrderPayment(order: any) {
     if (paymentPrompting) return;
     setPaymentPrompting(true);
@@ -1400,14 +1566,55 @@ export function SellerDashboard({
     ["pending", "confirmed", "processing"].includes(String(o.status).toLowerCase())
   );
   const orderValue = orders.reduce((sum, o) => sum + Number(o.total || 0), 0);
+  const paidOrders = orders.filter((o) =>
+    ["succeeded", "success", "paid"].includes(String(o.payment_status || "").toLowerCase())
+  );
+  const fulfilledOrders = orders.filter(
+    (o) =>
+      String(o.status || "").toLowerCase() === "fulfilled" ||
+      String(o.delivery_status || "").toLowerCase() === "delivered"
+  );
+  const paymentSuccessRate = orders.length
+    ? Math.round((paidOrders.length / orders.length) * 100)
+    : 0;
+  const avgOrderValue = orders.length ? Math.round(orderValue / orders.length) : 0;
+  const fulfilmentRate = orders.length
+    ? Math.round((fulfilledOrders.length / orders.length) * 100)
+    : 0;
+
+  const topSellingMap = new Map<string, { name: string; units: number; revenue: number }>();
+  for (const order of orders) {
+    if (String(order.status || "").toLowerCase() === "cancelled") continue;
+    for (const item of order.items || []) {
+      const label = String(item?.name || "").trim();
+      if (!label) continue;
+      const key = label.toLowerCase();
+      const qty = Math.max(1, Number(item?.quantity || 1));
+      const rev = Number(item?.lineTotal || 0) / 100 || Number(item?.unitPrice || 0) / 100 * qty;
+      const cur = topSellingMap.get(key) || { name: label, units: 0, revenue: 0 };
+      cur.units += qty;
+      cur.revenue += rev;
+      topSellingMap.set(key, cur);
+    }
+  }
+  const topSellingProducts = Array.from(topSellingMap.values())
+    .sort((a, b) => b.revenue - a.revenue || b.units - a.units)
+    .slice(0, 5);
+
   const totalProductsCount = productStats.totalProducts || products.length;
   const activeProductsCount = productStats.totalProducts
     ? productStats.activeProducts
     : products.filter((p) => p.active).length;
+  const hiddenProductsCount = productStats.totalProducts
+    ? productStats.hiddenProducts
+    : products.filter((p) => !p.active).length;
   const lowStock = productStats.lowStockProducts.length
     ? productStats.lowStockProducts
     : products.filter((p) => p.stockQuantity !== null && Number(p.stockQuantity) <= 5 && p.active);
   const lowStockCount = productStats.totalProducts ? productStats.lowStockCount : lowStock.length;
+  const outOfStockCount = productStats.totalProducts
+    ? productStats.outOfStockCount
+    : products.filter((p) => p.stockQuantity !== null && Number(p.stockQuantity) === 0).length;
 
   const filteredOrders = orders.filter((o) => {
     const q = query.trim().toLowerCase();
@@ -1859,15 +2066,44 @@ export function SellerDashboard({
                     <button
                       type="button"
                       className="sd-kpi-cell"
-                      onClick={() => navigateSellerTab("products")}
+                      onClick={() => {
+                        setProductStockFilter("low_stock");
+                        navigateSellerTab("products");
+                      }}
                     >
                       <div className="sd-kpi-head">
                         <span>Low stock</span>
                         <CircleAlert size={16} aria-hidden="true" />
                       </div>
                       <strong className="sd-num">{lowStockCount.toLocaleString("en-KE")}</strong>
-                      <small>Products with 5 or fewer left</small>
+                      <small>
+                        {outOfStockCount > 0
+                          ? `${outOfStockCount} out of stock · Click to review`
+                          : "Products with 5 or fewer left"}
+                      </small>
                     </button>
+                  </section>
+
+                  <section className="sd-analytics-strip" aria-label="Order performance metrics">
+                    <div className="sd-analytics-item">
+                      <span>Payment success</span>
+                      <strong className="sd-num">{paymentSuccessRate}%</strong>
+                      <small>
+                        {paidOrders.length} of {orders.length} paid via M-PESA &amp; card
+                      </small>
+                    </div>
+                    <div className="sd-analytics-item">
+                      <span>Average order value</span>
+                      <strong className="sd-num">{money(avgOrderValue)}</strong>
+                      <small>Across {orders.length} recorded orders</small>
+                    </div>
+                    <div className="sd-analytics-item">
+                      <span>Fulfilment completion</span>
+                      <strong className="sd-num">{fulfilmentRate}%</strong>
+                      <small>
+                        {fulfilledOrders.length} completed · {pending.length} awaiting dispatch
+                      </small>
+                    </div>
                   </section>
 
                   {/* Asymmetric Operations Grid */}
@@ -2073,8 +2309,14 @@ export function SellerDashboard({
                       <section className="seller-panel seller-products-panel">
                         <div className="seller-panel-head">
                           <div>
-                            <h2>Top products</h2>
-                            <p>Your active storefront catalogue</p>
+                            <h2>
+                              {topSellingProducts.length ? "Top-selling products" : "Top products"}
+                            </h2>
+                            <p>
+                              {topSellingProducts.length
+                                ? "Ranked by order revenue & units sold"
+                                : "Your active storefront catalogue"}
+                            </p>
                           </div>
                           <button
                             type="button"
@@ -2084,35 +2326,76 @@ export function SellerDashboard({
                             View all <ArrowRight size={14} />
                           </button>
                         </div>
-                        {products.slice(0, 5).map((p) => (
-                          <button
-                            type="button"
-                            className="seller-product-line sd-product-line-btn"
-                            key={p.id}
-                            onClick={() => openSellerDetail("product", p)}
-                          >
-                            <span className="seller-product-thumb">
-                              {(p.images || [])[0] || p.imageUrl ? (
-                                <img
-                                  src={(p.images || [])[0] || p.imageUrl}
-                                  alt=""
-                                  loading="lazy"
-                                />
-                              ) : (
-                                <Package size={16} />
-                              )}
-                            </span>
-                            <div>
-                              <strong>{p.name}</strong>
-                              <small>
-                                {p.category || "Uncategorised"} ·{" "}
-                                {p.active ? "Published" : "Hidden"}
-                              </small>
-                            </div>
-                            <b className="sd-num">{money(p.price)}</b>
-                          </button>
-                        ))}
-                        {products.length === 0 && (
+                        {topSellingProducts.length > 0
+                          ? topSellingProducts.map((tp, idx) => {
+                              const match = products.find(
+                                (p) => String(p.name || "").toLowerCase() === tp.name.toLowerCase()
+                              );
+                              return (
+                                <button
+                                  type="button"
+                                  className="seller-product-line sd-product-line-btn"
+                                  key={tp.name + "-" + idx}
+                                  onClick={() =>
+                                    match
+                                      ? openSellerDetail("product", match)
+                                      : navigateSellerTab("products")
+                                  }
+                                >
+                                  <span className="seller-product-thumb">
+                                    {match && ((match.images || [])[0] || match.imageUrl) ? (
+                                      <img
+                                        src={(match.images || [])[0] || match.imageUrl}
+                                        alt=""
+                                        loading="lazy"
+                                      />
+                                    ) : (
+                                      <Package size={16} />
+                                    )}
+                                  </span>
+                                  <div>
+                                    <strong>{tp.name}</strong>
+                                    <small className="sd-num">
+                                      {tp.units} {tp.units === 1 ? "unit" : "units"} sold
+                                      {match?.stockQuantity !== null &&
+                                      match?.stockQuantity !== undefined
+                                        ? ` · ${match.stockQuantity} left`
+                                        : ""}
+                                    </small>
+                                  </div>
+                                  <b className="sd-num">{money(tp.revenue)}</b>
+                                </button>
+                              );
+                            })
+                          : products.slice(0, 5).map((p) => (
+                              <button
+                                type="button"
+                                className="seller-product-line sd-product-line-btn"
+                                key={p.id}
+                                onClick={() => openSellerDetail("product", p)}
+                              >
+                                <span className="seller-product-thumb">
+                                  {(p.images || [])[0] || p.imageUrl ? (
+                                    <img
+                                      src={(p.images || [])[0] || p.imageUrl}
+                                      alt=""
+                                      loading="lazy"
+                                    />
+                                  ) : (
+                                    <Package size={16} />
+                                  )}
+                                </span>
+                                <div>
+                                  <strong>{p.name}</strong>
+                                  <small>
+                                    {p.category || "Uncategorised"} ·{" "}
+                                    {p.active ? "Published" : "Hidden"}
+                                  </small>
+                                </div>
+                                <b className="sd-num">{money(p.price)}</b>
+                              </button>
+                            ))}
+                        {products.length === 0 && topSellingProducts.length === 0 && (
                           <div className="sd-empty-inline">
                             <p className="seller-empty">
                               Add your first product to start building your catalogue.
@@ -2546,6 +2829,210 @@ export function SellerDashboard({
                             }
                           />
                         </label>
+                        <div className="wide seller-variants-box">
+                          <div className="seller-variants-head">
+                            <div>
+                              <strong>Product variants &amp; options</strong>
+                              <small>
+                                Optional groups such as Size, Colour, or Storage with per-option
+                                price or stock overrides.
+                              </small>
+                            </div>
+                            <button
+                              type="button"
+                              className="seller-secondary-btn"
+                              onClick={() => {
+                                const cur = Array.isArray(editing.metadata?.variants)
+                                  ? editing.metadata.variants
+                                  : [];
+                                if (cur.length >= 6) return;
+                                setEditing({
+                                  ...editing,
+                                  metadata: {
+                                    ...(editing.metadata || {}),
+                                    variants: [
+                                      ...cur,
+                                      { name: "", options: [{ label: "", price: "", stock: "", sku: "" }] },
+                                    ],
+                                  },
+                                });
+                              }}
+                            >
+                              <Plus size={14} /> Add option group
+                            </button>
+                          </div>
+                          {Array.isArray(editing.metadata?.variants) &&
+                            editing.metadata.variants.length > 0 && (
+                              <div className="seller-variant-groups">
+                                {editing.metadata.variants.map((group: any, gi: number) => (
+                                  <div className="seller-variant-group" key={gi}>
+                                    <div className="seller-variant-group-head">
+                                      <input
+                                        maxLength={50}
+                                        placeholder="Group name (e.g. Size, Colour, Storage)"
+                                        value={group.name || ""}
+                                        onChange={(e) => {
+                                          const next = [...(editing.metadata?.variants || [])];
+                                          next[gi] = { ...next[gi], name: e.target.value };
+                                          setEditing({
+                                            ...editing,
+                                            metadata: {
+                                              ...(editing.metadata || {}),
+                                              variants: next,
+                                            },
+                                          });
+                                        }}
+                                      />
+                                      <button
+                                        type="button"
+                                        className="seller-variant-remove-btn"
+                                        aria-label="Remove option group"
+                                        onClick={() => {
+                                          const next = (editing.metadata?.variants || []).filter(
+                                            (_: any, idx: number) => idx !== gi
+                                          );
+                                          setEditing({
+                                            ...editing,
+                                            metadata: {
+                                              ...(editing.metadata || {}),
+                                              variants: next,
+                                            },
+                                          });
+                                        }}
+                                      >
+                                        <Trash2 size={14} /> Remove group
+                                      </button>
+                                    </div>
+                                    <div className="seller-variant-options">
+                                      {(group.options || []).map((opt: any, oi: number) => (
+                                        <div className="seller-variant-option-row" key={oi}>
+                                          <input
+                                            maxLength={60}
+                                            placeholder="Option label (e.g. 128 GB, Black)"
+                                            value={opt.label ?? ""}
+                                            onChange={(e) => {
+                                              const next = [...(editing.metadata?.variants || [])];
+                                              const opts = [...(next[gi].options || [])];
+                                              opts[oi] = { ...opts[oi], label: e.target.value };
+                                              next[gi] = { ...next[gi], options: opts };
+                                              setEditing({
+                                                ...editing,
+                                                metadata: {
+                                                  ...(editing.metadata || {}),
+                                                  variants: next,
+                                                },
+                                              });
+                                            }}
+                                          />
+                                          <input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            placeholder="Price KES (optional)"
+                                            value={opt.price ?? ""}
+                                            onChange={(e) => {
+                                              const next = [...(editing.metadata?.variants || [])];
+                                              const opts = [...(next[gi].options || [])];
+                                              opts[oi] = { ...opts[oi], price: e.target.value };
+                                              next[gi] = { ...next[gi], options: opts };
+                                              setEditing({
+                                                ...editing,
+                                                metadata: {
+                                                  ...(editing.metadata || {}),
+                                                  variants: next,
+                                                },
+                                              });
+                                            }}
+                                          />
+                                          <input
+                                            type="number"
+                                            min="0"
+                                            step="1"
+                                            placeholder="Stock (optional)"
+                                            value={opt.stock ?? ""}
+                                            onChange={(e) => {
+                                              const next = [...(editing.metadata?.variants || [])];
+                                              const opts = [...(next[gi].options || [])];
+                                              opts[oi] = { ...opts[oi], stock: e.target.value };
+                                              next[gi] = { ...next[gi], options: opts };
+                                              setEditing({
+                                                ...editing,
+                                                metadata: {
+                                                  ...(editing.metadata || {}),
+                                                  variants: next,
+                                                },
+                                              });
+                                            }}
+                                          />
+                                          <input
+                                            maxLength={60}
+                                            placeholder="SKU (optional)"
+                                            value={opt.sku ?? ""}
+                                            onChange={(e) => {
+                                              const next = [...(editing.metadata?.variants || [])];
+                                              const opts = [...(next[gi].options || [])];
+                                              opts[oi] = { ...opts[oi], sku: e.target.value };
+                                              next[gi] = { ...next[gi], options: opts };
+                                              setEditing({
+                                                ...editing,
+                                                metadata: {
+                                                  ...(editing.metadata || {}),
+                                                  variants: next,
+                                                },
+                                              });
+                                            }}
+                                          />
+                                          <button
+                                            type="button"
+                                            className="seller-variant-remove-opt"
+                                            aria-label="Remove option"
+                                            onClick={() => {
+                                              const next = [...(editing.metadata?.variants || [])];
+                                              next[gi] = {
+                                                ...next[gi],
+                                                options: (next[gi].options || []).filter(
+                                                  (_: any, idx: number) => idx !== oi
+                                                ),
+                                              };
+                                              setEditing({
+                                                ...editing,
+                                                metadata: {
+                                                  ...(editing.metadata || {}),
+                                                  variants: next,
+                                                },
+                                              });
+                                            }}
+                                          >
+                                            <X size={14} />
+                                          </button>
+                                        </div>
+                                      ))}
+                                      <button
+                                        type="button"
+                                        className="seller-variant-add-opt"
+                                        onClick={() => {
+                                          const next = [...(editing.metadata?.variants || [])];
+                                          const opts = [...(next[gi].options || [])];
+                                          if (opts.length >= 24) return;
+                                          opts.push({ label: "", price: "", stock: "", sku: "" });
+                                          next[gi] = { ...next[gi], options: opts };
+                                          setEditing({
+                                            ...editing,
+                                            metadata: {
+                                              ...(editing.metadata || {}),
+                                              variants: next,
+                                            },
+                                          });
+                                        }}
+                                      >
+                                        <Plus size={13} /> Add option
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                        </div>
                         <label className="wide">
                           Product images
                           <input
@@ -2610,28 +3097,157 @@ export function SellerDashboard({
                     <div className="seller-table-toolbar">
                       <strong>
                         {products.length} of{" "}
-                        {(productsTotal || totalProductsCount).toLocaleString("en-KE")} products
+                        {(productsTotal || totalProductsCount).toLocaleString("en-KE")} matching
                       </strong>
                       <span>
                         {activeProductsCount.toLocaleString("en-KE")} published ·{" "}
-                        {Math.max(0, totalProductsCount - activeProductsCount).toLocaleString(
-                          "en-KE"
-                        )}{" "}
-                        hidden
+                        {hiddenProductsCount.toLocaleString("en-KE")} hidden ·{" "}
+                        {lowStockCount.toLocaleString("en-KE")} low stock
                       </span>
                     </div>
-                    <label className="seller-list-search">
-                      <Search size={16} />
-                      <input
-                        value={productSearch}
-                        onChange={(e) => setProductSearch(e.target.value)}
-                        placeholder="Search products by name, SKU or category"
-                      />
-                    </label>
+
+                    <div className="sd-products-controls">
+                      <div
+                        className="sd-segmented sd-filter-tabs"
+                        role="tablist"
+                        aria-label="Filter products by inventory status"
+                      >
+                        {(
+                          [
+                            { id: "all", label: "All", count: totalProductsCount },
+                            { id: "published", label: "Published", count: activeProductsCount },
+                            { id: "hidden", label: "Hidden", count: hiddenProductsCount },
+                            { id: "low_stock", label: "Low stock", count: lowStockCount },
+                            { id: "out_of_stock", label: "Out of stock", count: outOfStockCount },
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={productStockFilter === f.id}
+                            className={productStockFilter === f.id ? "is-active" : ""}
+                            onClick={() => setProductStockFilter(f.id)}
+                          >
+                            {f.label}{" "}
+                            <span className="sd-num">({f.count.toLocaleString("en-KE")})</span>
+                          </button>
+                        ))}
+                      </div>
+                      <label className="seller-list-search sd-products-search">
+                        <Search size={16} />
+                        <input
+                          value={productSearch}
+                          onChange={(e) => setProductSearch(e.target.value)}
+                          placeholder="Search products by name, SKU or category"
+                        />
+                      </label>
+                    </div>
+
+                    {selectedProductIds.length > 0 && (
+                      <div className="seller-bulk-bar" role="region" aria-label="Bulk product actions">
+                        <strong className="sd-num">
+                          {selectedProductIds.length}{" "}
+                          {selectedProductIds.length === 1 ? "product" : "products"} selected
+                        </strong>
+                        <div className="seller-bulk-bar-actions">
+                          <button
+                            type="button"
+                            className="seller-secondary-btn"
+                            disabled={bulkBusy}
+                            onClick={() => runBulkProductAction("publish")}
+                          >
+                            Publish
+                          </button>
+                          <button
+                            type="button"
+                            className="seller-secondary-btn"
+                            disabled={bulkBusy}
+                            onClick={() => runBulkProductAction("hide")}
+                          >
+                            Hide
+                          </button>
+                          <div className="seller-bulk-inline-group">
+                            <select
+                              aria-label="Assign category to selected"
+                              value={bulkCategory}
+                              onChange={(e) => setBulkCategory(e.target.value)}
+                            >
+                              <option value="">Assign category…</option>
+                              {sellerCategoryOptions.map((c) => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              className="seller-secondary-btn"
+                              disabled={bulkBusy || !bulkCategory}
+                              onClick={() =>
+                                runBulkProductAction("set_category", { category: bulkCategory })
+                              }
+                            >
+                              Apply
+                            </button>
+                          </div>
+                          <div className="seller-bulk-inline-group">
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              aria-label="Set stock quantity for selected"
+                              placeholder="Set stock"
+                              value={bulkStockValue}
+                              onChange={(e) => setBulkStockValue(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="seller-secondary-btn"
+                              disabled={bulkBusy || bulkStockValue === ""}
+                              onClick={() =>
+                                runBulkProductAction("set_stock", { stock: bulkStockValue })
+                              }
+                            >
+                              Update stock
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            className="seller-secondary-btn danger"
+                            disabled={bulkBusy}
+                            onClick={() => runBulkProductAction("delete")}
+                          >
+                            <Trash2 size={14} /> Delete
+                          </button>
+                          <button
+                            type="button"
+                            className="seller-text-action"
+                            onClick={() => setSelectedProductIds([])}
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="seller-table-scroll">
                       <table className="seller-table">
                         <thead>
                           <tr>
+                            <th className="seller-table-check-col">
+                              <input
+                                type="checkbox"
+                                aria-label="Select all visible products"
+                                checked={
+                                  products.length > 0 &&
+                                  products.every((p) => selectedProductIds.includes(String(p.id)))
+                                }
+                                onChange={() =>
+                                  toggleSelectAllProducts(products.map((p) => String(p.id)))
+                                }
+                              />
+                            </th>
                             <th>Product</th>
                             <th>Category</th>
                             <th className="sd-num">Price</th>
@@ -2641,16 +3257,24 @@ export function SellerDashboard({
                           </tr>
                         </thead>
                         <tbody>
-                          {products
-                            .filter((p) =>
-                              (p.name + " " + (p.sku || "") + " " + (p.category || ""))
-                                .toLowerCase()
-                                .includes(productSearch.toLowerCase())
-                            )
-                            .map((p) => (
+                          {products.map((p) => {
+                            const pid = String(p.id);
+                            const isChecked = selectedProductIds.includes(pid);
+                            const editingPrice =
+                              quickEdit?.id === pid && quickEdit.field === "price";
+                            const editingStock =
+                              quickEdit?.id === pid && quickEdit.field === "stock";
+                            const variantGroupsCount = Array.isArray(p.metadata?.variants)
+                              ? p.metadata.variants.length
+                              : Array.isArray(p.variants)
+                              ? p.variants.length
+                              : 0;
+                            return (
                               <tr
-                                key={p.id}
-                                className="seller-clickable-row"
+                                key={pid}
+                                className={
+                                  "seller-clickable-row" + (isChecked ? " is-selected" : "")
+                                }
                                 role="button"
                                 tabIndex={0}
                                 onClick={() => openSellerDetail("product", p)}
@@ -2661,6 +3285,17 @@ export function SellerDashboard({
                                   }
                                 }}
                               >
+                                <td
+                                  className="seller-table-check-col"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    aria-label={"Select " + p.name}
+                                    checked={isChecked}
+                                    onChange={() => toggleProductSelection(pid)}
+                                  />
+                                </td>
                                 <td>
                                   <div className="seller-table-product-cell">
                                     <span className="seller-product-thumb">
@@ -2678,14 +3313,148 @@ export function SellerDashboard({
                                       <strong>{p.name}</strong>
                                       <small>
                                         {p.testProduct ? "Test listing" : p.sku || "No SKU"}
+                                        {variantGroupsCount > 0
+                                          ? ` · ${variantGroupsCount} ${
+                                              variantGroupsCount === 1 ? "variant group" : "variant groups"
+                                            }`
+                                          : ""}
                                       </small>
                                     </div>
                                   </div>
                                 </td>
                                 <td>{p.category || "—"}</td>
-                                <td className="sd-num">{money(p.price)}</td>
-                                <td className="sd-num">
-                                  {p.stockQuantity === null ? "Not tracked" : p.stockQuantity}
+                                <td className="sd-num" onClick={(e) => e.stopPropagation()}>
+                                  {editingPrice ? (
+                                    <div className="sd-inline-edit-wrap">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        autoFocus
+                                        aria-label={"Quick edit price for " + p.name}
+                                        value={quickEdit.value}
+                                        onChange={(e) =>
+                                          setQuickEdit({
+                                            id: pid,
+                                            field: "price",
+                                            value: e.target.value,
+                                          })
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            void saveQuickEdit();
+                                          } else if (e.key === "Escape") {
+                                            setQuickEdit(null);
+                                          }
+                                        }}
+                                      />
+                                      <button
+                                        type="button"
+                                        aria-label="Save price"
+                                        disabled={quickEditBusy}
+                                        onClick={() => void saveQuickEdit()}
+                                      >
+                                        <Check size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label="Cancel price edit"
+                                        onClick={() => setQuickEdit(null)}
+                                      >
+                                        <X size={13} />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="sd-inline-trigger"
+                                      title="Click to quick-edit price"
+                                      onClick={() =>
+                                        setQuickEdit({
+                                          id: pid,
+                                          field: "price",
+                                          value: String(p.price ?? 0),
+                                        })
+                                      }
+                                    >
+                                      <span>{money(p.price)}</span>
+                                      <Pencil size={12} />
+                                    </button>
+                                  )}
+                                </td>
+                                <td className="sd-num" onClick={(e) => e.stopPropagation()}>
+                                  {editingStock ? (
+                                    <div className="sd-inline-edit-wrap">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        autoFocus
+                                        placeholder="Untracked"
+                                        aria-label={"Quick edit stock for " + p.name}
+                                        value={quickEdit.value}
+                                        onChange={(e) =>
+                                          setQuickEdit({
+                                            id: pid,
+                                            field: "stock",
+                                            value: e.target.value,
+                                          })
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            void saveQuickEdit();
+                                          } else if (e.key === "Escape") {
+                                            setQuickEdit(null);
+                                          }
+                                        }}
+                                      />
+                                      <button
+                                        type="button"
+                                        aria-label="Save stock"
+                                        disabled={quickEditBusy}
+                                        onClick={() => void saveQuickEdit()}
+                                      >
+                                        <Check size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label="Cancel stock edit"
+                                        onClick={() => setQuickEdit(null)}
+                                      >
+                                        <X size={13} />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className={
+                                        "sd-inline-trigger" +
+                                        (p.stockQuantity !== null && Number(p.stockQuantity) === 0
+                                          ? " is-danger"
+                                          : p.stockQuantity !== null && Number(p.stockQuantity) <= 5
+                                          ? " is-warn"
+                                          : "")
+                                      }
+                                      title="Click to quick-edit stock"
+                                      onClick={() =>
+                                        setQuickEdit({
+                                          id: pid,
+                                          field: "stock",
+                                          value:
+                                            p.stockQuantity === null || p.stockQuantity === undefined
+                                              ? ""
+                                              : String(p.stockQuantity),
+                                        })
+                                      }
+                                    >
+                                      <span>
+                                        {p.stockQuantity === null ? "Not tracked" : p.stockQuantity}
+                                      </span>
+                                      <Pencil size={12} />
+                                    </button>
+                                  )}
                                 </td>
                                 <td>
                                   <em
@@ -2729,19 +3498,37 @@ export function SellerDashboard({
                                   </div>
                                 </td>
                               </tr>
-                            ))}
+                            );
+                          })}
                         </tbody>
                       </table>
                       {products.length === 0 && (
                         <div className="sd-empty-inline">
-                          <p className="seller-empty">No products yet. Add your first listing.</p>
-                          <button
-                            type="button"
-                            className="seller-primary-btn"
-                            onClick={() => openProductEditor()}
-                          >
-                            <Plus size={15} /> Add first product
-                          </button>
+                          <p className="seller-empty">
+                            {productStockFilter === "all" && !productSearch.trim()
+                              ? "No products yet. Add your first listing."
+                              : "No products match the current filter or search."}
+                          </p>
+                          {productStockFilter === "all" && !productSearch.trim() ? (
+                            <button
+                              type="button"
+                              className="seller-primary-btn"
+                              onClick={() => openProductEditor()}
+                            >
+                              <Plus size={15} /> Add first product
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="seller-secondary-btn"
+                              onClick={() => {
+                                setProductSearch("");
+                                setProductStockFilter("all");
+                              }}
+                            >
+                              Reset filters
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2752,9 +3539,12 @@ export function SellerDashboard({
                           className="seller-secondary-btn"
                           disabled={loadingMoreProducts}
                           onClick={() =>
-                            fetchMerchantProductsPage(productsOffset, productSearch, true).catch(
-                              (e) => setError(e.message)
-                            )
+                            fetchMerchantProductsPage(
+                              productsOffset,
+                              productSearch,
+                              true,
+                              productStockFilter
+                            ).catch((e) => setError(e.message))
                           }
                         >
                           {loadingMoreProducts

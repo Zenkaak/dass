@@ -10,7 +10,7 @@ const ACTIONS:Record<string,Set<string>>={
  merchant:new Set([
   'store-settings','coupons','coupon','payment-settings','payout-settings','subscription','subscription-stk','subscription-paystack','paystack-seller','paystack-subaccount','paystack-subaccount-status','card-kyc','card-kyc-otp','card-kyc-document-upload','card-kyc-document-confirm',
   'api-credentials','email-credentials','email-test','transactions','tickets','ticket','profile','settings',
-  'products','orders','product-image-upload','products-bulk','products-dedup-index','products-export','product',
+  'products','orders','product-image-upload','products-bulk','products-dedup-index','products-export','products-batch','product-quick-update','product',
   'product-status','order-chat','order-status','order-delivery-status',
   'products-test-seed'
  ]),

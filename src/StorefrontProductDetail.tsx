@@ -55,8 +55,35 @@ export function StorefrontProductDetail({
   const [message, setMessage] = useState('');
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
 
-  const maxAdd = Math.max(0, Math.min(99, product.stockQuantity ?? 99) - cartQuantity);
+  const variantGroups = Array.isArray(product.variants)
+    ? product.variants.filter((g) => g && g.name && Array.isArray(g.options) && g.options.length > 0)
+    : [];
+
+  useEffect(() => {
+    const initial: Record<string, string> = {};
+    for (const g of variantGroups) {
+      if (g.options[0]?.label) initial[g.name] = g.options[0].label;
+    }
+    setSelectedVariants(initial);
+  }, [product.id]);
+
+  let activePrice = product.price;
+  let activeSku = product.sku || '';
+  let variantStockLimit: number | null = null;
+  for (const g of variantGroups) {
+    const chosen = g.options.find((o) => o.label === selectedVariants[g.name]) || g.options[0];
+    if (chosen) {
+      if (typeof chosen.price === 'number' && Number.isFinite(chosen.price)) activePrice = chosen.price;
+      if (chosen.sku) activeSku = chosen.sku;
+      if (typeof chosen.stock === 'number' && Number.isInteger(chosen.stock)) {
+        variantStockLimit = variantStockLimit === null ? chosen.stock : Math.min(variantStockLimit, chosen.stock);
+      }
+    }
+  }
+  const effectiveStock = variantStockLimit !== null ? variantStockLimit : product.stockQuantity;
+  const maxAdd = Math.max(0, Math.min(99, effectiveStock ?? 99) - cartQuantity);
 
   useEffect(() => {
     setQuantity(1);
@@ -272,31 +299,66 @@ export function StorefrontProductDetail({
                   <span>({summary.count} verified ratings)</span>
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="sf-mono">SKU {product.sku || product.id.slice(0, 8).toUpperCase()}</span>
+                <span className="sf-mono">SKU {activeSku || product.id.slice(0, 8).toUpperCase()}</span>
               </div>
             </header>
 
             <section className="sf-pdp-purchase-box">
               <div className="sf-pdp-price-row">
-                <strong className="sf-pdp-price">KES {product.price.toLocaleString('en-KE')}</strong>
-                <span className={`sf-pdp-stock-text ${product.stockQuantity === 0 ? 'out' : ''}`}>
-                  {product.stockQuantity === 0
+                <strong className="sf-pdp-price">KES {activePrice.toLocaleString('en-KE')}</strong>
+                <span className={`sf-pdp-stock-text ${effectiveStock === 0 ? 'out' : ''}`}>
+                  {effectiveStock === 0
                     ? 'Out of stock'
-                    : product.stockQuantity === null
+                    : effectiveStock === null
                     ? 'Available'
-                    : `${product.stockQuantity} in stock`}
+                    : `${effectiveStock} in stock`}
                 </span>
               </div>
               <div className="sf-pdp-stock-track" aria-hidden="true">
                 <i
                   style={{
                     width:
-                      product.stockQuantity === null
+                      effectiveStock === null
                         ? '100%'
-                        : `${Math.max(0, Math.min(100, product.stockQuantity))}%`,
+                        : `${Math.max(0, Math.min(100, effectiveStock))}%`,
                   }}
                 />
               </div>
+
+              {variantGroups.length > 0 && (
+                <div className="sf-variants-wrap">
+                  {variantGroups.map((group) => (
+                    <div className="sf-variant-group" key={group.name}>
+                      <span className="sf-variant-label">
+                        {group.name}: <strong>{selectedVariants[group.name] || group.options[0]?.label}</strong>
+                      </span>
+                      <div className="sf-variant-options" role="radiogroup" aria-label={group.name}>
+                        {group.options.map((opt) => {
+                          const isSelected = (selectedVariants[group.name] || group.options[0]?.label) === opt.label;
+                          const optOut = typeof opt.stock === 'number' && opt.stock === 0;
+                          return (
+                            <button
+                              key={opt.label}
+                              type="button"
+                              role="radio"
+                              aria-checked={isSelected}
+                              className={`sf-variant-btn${isSelected ? ' is-selected' : ''}${optOut ? ' is-out' : ''}`}
+                              onClick={() =>
+                                setSelectedVariants((prev) => ({ ...prev, [group.name]: opt.label }))
+                              }
+                            >
+                              <span>{opt.label}</span>
+                              {typeof opt.price === 'number' && opt.price !== product.price && (
+                                <small>KES {opt.price.toLocaleString('en-KE')}</small>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div className="sf-qty-row">
                 <div className="sf-qty-label">
@@ -361,7 +423,7 @@ export function StorefrontProductDetail({
               <div className="sf-specs-grid">
                 <div>
                   <span>Condition</span>
-                  <strong>{(product as any).condition || 'Not specified'}</strong>
+                  <strong>{product.condition || 'Not specified'}</strong>
                 </div>
                 <div>
                   <span>Category</span>
@@ -369,16 +431,16 @@ export function StorefrontProductDetail({
                 </div>
                 <div>
                   <span>SKU</span>
-                  <strong className="sf-mono">{product.sku || product.id.slice(0, 8).toUpperCase()}</strong>
+                  <strong className="sf-mono">{activeSku || product.id.slice(0, 8).toUpperCase()}</strong>
                 </div>
                 <div>
                   <span>Availability</span>
                   <strong>
-                    {product.stockQuantity === 0
+                    {effectiveStock === 0
                       ? 'Out of stock'
-                      : product.stockQuantity === null
+                      : effectiveStock === null
                       ? 'Available'
-                      : `${product.stockQuantity} in stock`}
+                      : `${effectiveStock} in stock`}
                   </strong>
                 </div>
               </div>
@@ -427,6 +489,24 @@ export function StorefrontProductDetail({
               <span style={{ color: 'var(--sf-muted)', fontSize: 13 }}>({summary.count} verified ratings)</span>
             </div>
           </div>
+
+          {reviews.length > 0 && (
+            <div className="sf-rating-breakdown" aria-label="Rating breakdown">
+              {[5, 4, 3, 2, 1].map((star) => {
+                const count = reviews.filter((r: any) => Math.round(Number(r.rating || 0)) === star).length;
+                const pct = reviews.length ? Math.round((count / reviews.length) * 100) : 0;
+                return (
+                  <div className="sf-rating-bar-row" key={star}>
+                    <span className="sf-mono">{star}★</span>
+                    <div className="sf-rating-bar-track">
+                      <i style={{ width: `${pct}%` }} />
+                    </div>
+                    <small className="sf-mono">{count}</small>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {reviews.length ? (
             <div className="sf-review-grid">

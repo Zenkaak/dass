@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ArrowLeft,
   Calendar,
@@ -60,6 +61,8 @@ export function SellerOrderPage({
   onStatusChange: (v: string) => void;
   onDeliveryStatusChange: (v: string) => void;
 }) {
+  const [printMode, setPrintMode] = useState<"receipt" | "packing">("receipt");
+
   if (!order) {
     return (
       <div className="seller-order-route">
@@ -103,22 +106,63 @@ export function SellerOrderPage({
   const placedAt = new Date(order.created_at);
   const updatedAt = order.updated_at ? new Date(order.updated_at) : null;
 
+  const triggerPrint = (mode: "receipt" | "packing") => {
+    setPrintMode(mode);
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => window.print(), 40);
+    });
+  };
+
   return (
     <div className="seller-order-route">
       <div className="seller-order-route-top">
         <button type="button" className="seller-secondary-btn" onClick={onBack}>
           <ArrowLeft size={15} /> Back to orders
         </button>
-        <button
-          type="button"
-          className="seller-secondary-btn seller-order-print"
-          onClick={() => window.print()}
-        >
-          <Printer size={15} /> <span>Print</span>
-        </button>
+        <div className="seller-order-print-actions">
+          <button
+            type="button"
+            className="seller-secondary-btn seller-order-print"
+            onClick={() => triggerPrint("packing")}
+          >
+            <Package size={15} /> <span>Packing slip</span>
+          </button>
+          <button
+            type="button"
+            className="seller-primary-btn seller-order-print"
+            onClick={() => triggerPrint("receipt")}
+          >
+            <Printer size={15} /> <span>Print receipt</span>
+          </button>
+        </div>
       </div>
 
-      <article className="seller-order-approved">
+      <article className="seller-order-approved" data-print-mode={printMode}>
+        <header className="seller-print-header">
+          <div className="seller-print-brand">
+            {shop?.logoUrl && <img src={shop.logoUrl} alt="" />}
+            <div>
+              <strong>{shop?.name || "DASMARKET Store"}</strong>
+              <span>
+                {[shop?.contactPhone || shop?.whatsappNumber, shop?.contactEmail]
+                  .filter(Boolean)
+                  .join(" · ") || "DASMARKET Verified Merchant"}
+              </span>
+            </div>
+          </div>
+          <div className="seller-print-doc">
+            <strong>{printMode === "packing" ? "PACKING SLIP" : "ORDER RECEIPT"}</strong>
+            <span>Order #{order.order_number}</span>
+            <small>
+              {placedAt.toLocaleDateString("en-KE", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              })}
+            </small>
+          </div>
+        </header>
+
         <section className="seller-order-hero">
           <div className="seller-order-hero-left">
             <div className="seller-order-hero-icon">
@@ -222,8 +266,8 @@ export function SellerOrderPage({
             <div className="seller-order-approved-table-head">
               <span>Product</span>
               <span>Qty</span>
-              <span>Unit Price</span>
-              <span>Total</span>
+              <span className="seller-print-price-col">Unit Price</span>
+              <span className="seller-print-price-col">Total</span>
             </div>
             {(order.items || []).map((item: any, i: number) => (
               <div className="seller-order-approved-item" key={i}>
@@ -241,11 +285,15 @@ export function SellerOrderPage({
                   </div>
                 </div>
                 <strong className="sd-num">{item.quantity}</strong>
-                <strong className="sd-num">{money(Number(item.unitPrice || 0) / 100)}</strong>
-                <strong className="sd-num">{money(Number(item.lineTotal || 0) / 100)}</strong>
+                <strong className="sd-num seller-print-price-col">
+                  {money(Number(item.unitPrice || 0) / 100)}
+                </strong>
+                <strong className="sd-num seller-print-price-col">
+                  {money(Number(item.lineTotal || 0) / 100)}
+                </strong>
               </div>
             ))}
-            <div className="seller-order-approved-total">
+            <div className="seller-order-approved-total seller-print-price-col">
               <strong>Order Total:</strong>
               <strong className="sd-num">{money(order.total)}</strong>
             </div>
@@ -526,6 +574,21 @@ export function SellerOrderPage({
               </li>
             )}
           </ol>
+        </section>
+
+        <section className="seller-print-signoff" aria-hidden="true">
+          <div>
+            <span>Packed by</span>
+            <i />
+          </div>
+          <div>
+            <span>Dispatched date</span>
+            <i />
+          </div>
+          <div>
+            <span>Customer signature</span>
+            <i />
+          </div>
         </section>
       </article>
 

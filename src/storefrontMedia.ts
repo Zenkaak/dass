@@ -1,9 +1,23 @@
+export type ProductVariantOption = {
+  label: string;
+  price?: number | null;
+  stock?: number | null;
+  sku?: string;
+};
+
+export type ProductVariantGroup = {
+  name: string;
+  options: ProductVariantOption[];
+};
+
 export type LiveProduct = {
   id: string;
   name: string;
   description: string;
   category: string;
   parentCategory?: string;
+  condition?: string;
+  variants?: ProductVariantGroup[];
   type: string;
   price: number;
   currency: string;

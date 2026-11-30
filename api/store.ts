@@ -292,7 +292,7 @@ function productOut(p:any,includeMetadata=false){
   const value=typeof item==='string'?item:String(item?.url||item?.src||item?.publicUrl||item?.public_url||item?.key||item?.path||'');
   return resolveMediaUrl(value);
  }).filter(Boolean);
- return {id:p.id,name:p.name,description:p.description,images,imageUrl:images[0]||'',category:String(p.metadata?.category||(p.product_type==='data_bundle'?'Data bundles':p.product_type==='digital'?'Digital products':'Shop products')),parentCategory:String(p.metadata?.parent_category||''),spotlight:Boolean(p.metadata?.spotlight),testProduct:Boolean(p.metadata?.test_product),type:p.product_type,price:Number(p.price_minor)/100,currency:p.currency,stockQuantity:p.stock_quantity,active:p.is_active,sku:p.sku||'',ratingAverage:Number(p.rating_average||0),ratingCount:Number(p.rating_count||0),...(includeMetadata?{metadata:p.metadata||{}}:{})};
+ return {id:p.id,name:p.name,description:p.description,images,imageUrl:images[0]||'',category:String(p.metadata?.category||(p.product_type==='data_bundle'?'Data bundles':p.product_type==='digital'?'Digital products':'Shop products')),parentCategory:String(p.metadata?.parent_category||''),condition:String(p.metadata?.condition||''),variants:Array.isArray(p.metadata?.variants)?p.metadata.variants:[],spotlight:Boolean(p.metadata?.spotlight),testProduct:Boolean(p.metadata?.test_product),type:p.product_type,price:Number(p.price_minor)/100,currency:p.currency,stockQuantity:p.stock_quantity,active:p.is_active,sku:p.sku||'',ratingAverage:Number(p.rating_average||0),ratingCount:Number(p.rating_count||0),...(includeMetadata?{metadata:p.metadata||{}}:{})};
 }
 let buyerCartTableReady=false;
 async function ensureBuyerCartTable(sql:any){
@@ -1864,24 +1864,40 @@ if(req.method==='POST'&&action==='subscription-paystack'){
    const limit=Math.max(1,Math.min(100,Number(req.query?.limit)||50));
    const offset=Math.max(0,Number(req.query?.offset)||0);
    const search=String(req.query?.search||'').trim().slice(0,120);
+   const rawFilter=String(req.query?.filter||'all').trim().toLowerCase();
+   const filter=['all','published','hidden','low_stock','out_of_stock'].includes(rawFilter)?rawFilter:'all';
    const searchPattern=search?('%'+search+'%'):'';
    const [ps,summaryRows,lowStockRows,site]=await Promise.all([
     sql`SELECT id,name,LEFT(COALESCE(description,''),220) AS description,product_type,price_minor,currency,stock_quantity,is_active,sku,
       CASE WHEN jsonb_typeof(images)='array' AND jsonb_array_length(images)>0 THEN jsonb_build_array(images->0) ELSE '[]'::jsonb END AS images,
-      jsonb_build_object('category',metadata->>'category','parent_category',metadata->>'parent_category','spotlight',metadata->'spotlight','test_product',metadata->'test_product') AS metadata
+      jsonb_build_object('category',metadata->>'category','parent_category',metadata->>'parent_category','spotlight',metadata->'spotlight','test_product',metadata->'test_product','variants',metadata->'variants') AS metadata
       FROM public.products
       WHERE tenant_id=${me.tenant_id}
         AND (${search}='' OR name ILIKE ${searchPattern} OR COALESCE(sku,'') ILIKE ${searchPattern} OR COALESCE(metadata->>'category','') ILIKE ${searchPattern})
+        AND (${filter}='all'
+          OR (${filter}='published' AND is_active=true)
+          OR (${filter}='hidden' AND is_active=false)
+          OR (${filter}='low_stock' AND stock_quantity IS NOT NULL AND stock_quantity>0 AND stock_quantity<=5)
+          OR (${filter}='out_of_stock' AND stock_quantity=0))
       ORDER BY created_at DESC,id DESC
       LIMIT ${limit} OFFSET ${offset}`,
     sql`SELECT
         COUNT(*)::int AS total_products,
         COUNT(*) FILTER (WHERE is_active=true)::int AS active_products,
+        COUNT(*) FILTER (WHERE is_active=false)::int AS hidden_products,
         COUNT(*) FILTER (WHERE is_active=true AND stock_quantity IS NOT NULL AND stock_quantity<=5)::int AS low_stock_count,
+        COUNT(*) FILTER (WHERE stock_quantity=0)::int AS out_of_stock_count,
         COUNT(*) FILTER (WHERE product_type='physical')::int AS physical_count,
         COUNT(*) FILTER (WHERE product_type='data_bundle')::int AS data_bundle_count,
         COUNT(*) FILTER (WHERE product_type='digital')::int AS digital_count,
-        COUNT(*) FILTER (WHERE ${search}='' OR name ILIKE ${searchPattern} OR COALESCE(sku,'') ILIKE ${searchPattern} OR COALESCE(metadata->>'category','') ILIKE ${searchPattern})::int AS matching_total
+        COUNT(*) FILTER (WHERE
+          (${search}='' OR name ILIKE ${searchPattern} OR COALESCE(sku,'') ILIKE ${searchPattern} OR COALESCE(metadata->>'category','') ILIKE ${searchPattern})
+          AND (${filter}='all'
+            OR (${filter}='published' AND is_active=true)
+            OR (${filter}='hidden' AND is_active=false)
+            OR (${filter}='low_stock' AND stock_quantity IS NOT NULL AND stock_quantity>0 AND stock_quantity<=5)
+            OR (${filter}='out_of_stock' AND stock_quantity=0))
+        )::int AS matching_total
       FROM public.products
       WHERE tenant_id=${me.tenant_id}`,
     sql`SELECT id,name,product_type,price_minor,currency,stock_quantity,is_active,sku,
@@ -1911,7 +1927,9 @@ if(req.method==='POST'&&action==='subscription-paystack'){
     stats:{
      totalProducts:Number(sum.total_products||0),
      activeProducts:Number(sum.active_products||0),
+     hiddenProducts:Number(sum.hidden_products||0),
      lowStockCount:Number(sum.low_stock_count||0),
+     outOfStockCount:Number(sum.out_of_stock_count||0),
      categories,
      lowStockProducts:lowStockRows.map((p:any)=>productOut(p,true))
     }
@@ -2172,7 +2190,24 @@ if(req.method==='POST'&&action==='subscription-paystack'){
    const b=req.body||{},name=String(b.name||'').trim().slice(0,120),description=String(b.description||'').trim().slice(0,2000),type=['physical','data_bundle','digital'].includes(b.type)?b.type:'physical',price=Number(b.price),stock=b.stock===''||b.stock==null?null:Number(b.stock),sku=String(b.sku||'').trim().slice(0,80)||null,rawMeta=b.metadata&&typeof b.metadata==='object'?b.metadata:{};
    const purchaseCost=rawMeta.purchaseCost===''||rawMeta.purchaseCost==null?null:Number(rawMeta.purchaseCost),taxRate=rawMeta.taxRate===''||rawMeta.taxRate==null?null:Number(rawMeta.taxRate),reorderLevel=rawMeta.reorderLevel===''||rawMeta.reorderLevel==null?null:Number(rawMeta.reorderLevel);
    if(!name||!Number.isFinite(price)||price<0||price>100000000||(stock!==null&&(!Number.isInteger(stock)||stock<0))||(purchaseCost!==null&&(!Number.isFinite(purchaseCost)||purchaseCost<0||purchaseCost>100000000))||(taxRate!==null&&(!Number.isFinite(taxRate)||taxRate<0||taxRate>100))||(reorderLevel!==null&&(!Number.isInteger(reorderLevel)||reorderLevel<0)))return send(res,400,{error:'Enter valid product name, price, stock, purchase cost, tax rate and reorder level.'});
-   const metadata={category:String(rawMeta.category||'').trim().slice(0,100),spotlight:Boolean(rawMeta.spotlight),itemType:String(rawMeta.itemType||'').trim().slice(0,60),unitOfMeasure:String(rawMeta.unitOfMeasure||'').trim().slice(0,40),purchaseCost,taxRate,reorderLevel,preferredVendor:String(rawMeta.preferredVendor||'').trim().slice(0,120),salesAccount:String(rawMeta.salesAccount||'').trim().slice(0,80),purchaseAccount:String(rawMeta.purchaseAccount||'').trim().slice(0,80),inventoryAccount:String(rawMeta.inventoryAccount||'').trim().slice(0,80),tags:String(rawMeta.tags||'').trim().slice(0,250)};
+   const cleanVariants=Array.isArray(rawMeta.variants)
+    ?rawMeta.variants.slice(0,6).map((group:any)=>{
+      const gName=String(group?.name||'').trim().slice(0,50);
+      const rawOpts=Array.isArray(group?.options)?group.options:[];
+      const options=rawOpts.slice(0,24).map((opt:any)=>{
+       const label=typeof opt==='string'?opt.trim().slice(0,60):String(opt?.label||'').trim().slice(0,60);
+       if(!label)return null;
+       const vPriceRaw=typeof opt==='object'&&opt?.price!==undefined&&opt?.price!==''&&opt?.price!==null?Number(opt.price):null;
+       const vPrice=vPriceRaw!==null&&Number.isFinite(vPriceRaw)&&vPriceRaw>=0&&vPriceRaw<=100000000?Math.round(vPriceRaw*100)/100:null;
+       const vStockRaw=typeof opt==='object'&&opt?.stock!==undefined&&opt?.stock!==''&&opt?.stock!==null?Number(opt.stock):null;
+       const vStock=vStockRaw!==null&&Number.isInteger(vStockRaw)&&vStockRaw>=0&&vStockRaw<=10000000?vStockRaw:null;
+       const vSku=typeof opt==='object'&&opt?.sku?String(opt.sku).trim().slice(0,60):'';
+       return {label,...(vPrice!==null?{price:vPrice}:{}),...(vStock!==null?{stock:vStock}:{}),...(vSku?{sku:vSku}:{})};
+      }).filter(Boolean);
+      return gName&&options.length?{name:gName,options}:null;
+     }).filter(Boolean)
+    :[];
+   const metadata={category:String(rawMeta.category||'').trim().slice(0,100),spotlight:Boolean(rawMeta.spotlight),itemType:String(rawMeta.itemType||'').trim().slice(0,60),unitOfMeasure:String(rawMeta.unitOfMeasure||'').trim().slice(0,40),purchaseCost,taxRate,reorderLevel,preferredVendor:String(rawMeta.preferredVendor||'').trim().slice(0,120),salesAccount:String(rawMeta.salesAccount||'').trim().slice(0,80),purchaseAccount:String(rawMeta.purchaseAccount||'').trim().slice(0,80),inventoryAccount:String(rawMeta.inventoryAccount||'').trim().slice(0,80),tags:String(rawMeta.tags||'').trim().slice(0,250),...(cleanVariants.length?{variants:cleanVariants}:{})};
    const images=Array.isArray(b.images)?b.images.filter((x:any)=>typeof x==='string'&&x.length<=350000).slice(0,5).map((x:string)=>normalizeTenantMediaRef(x,me.tenant_id)):[];
    if(images.some((x:string)=>!x.startsWith('neon-object:'+me.tenant_id+'/')&&!/^https:\/\//.test(x)&&!/^data:image\/(png|jpeg|webp);base64,/.test(x)))return send(res,400,{error:'Product images must be uploaded files, HTTPS URLs or compressed PNG, JPEG or WebP images.'});
    const id=String(b.id||'');
@@ -2187,6 +2222,62 @@ if(req.method==='POST'&&action==='subscription-paystack'){
    const inserted=await sql`INSERT INTO public.products(tenant_id,name,slug,description,product_type,price_minor,stock_quantity,sku,images,metadata) VALUES(${me.tenant_id},${name},${slugify(name)+'-'+crypto.randomBytes(4).toString('hex')},${description},${type},${Math.round(price*100)},${stock},${sku},${JSON.stringify(images)}::jsonb,${JSON.stringify(metadata)}::jsonb) RETURNING id`;
    await audit(sql,me.tenant_id,me.user_id,'product.created','product',inserted[0].id,{name,type,price});
    return send(res,201,{ok:true});
+  }
+  if(req.method==='POST'&&action==='product-quick-update'){
+   if(!['owner','admin','editor'].includes(me.role))return send(res,403,{error:'You do not have permission to edit products.'});
+   const id=String(req.body?.id||'').trim();
+   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))return send(res,400,{error:'Valid product ID is required.'});
+   const hasPrice=req.body?.price!==undefined&&req.body?.price!==null&&String(req.body?.price).trim()!=='';
+   const price=hasPrice?Number(req.body.price):null;
+   if(hasPrice&&(!Number.isFinite(price)||price!<0||price!>100000000))return send(res,400,{error:'Enter a valid price between 0 and 100,000,000 KES.'});
+   const stockFieldProvided='stock' in (req.body||{});
+   const stockCleared=stockFieldProvided&&(req.body.stock===null||req.body.stock==='');
+   const stockNum=stockFieldProvided&&!stockCleared?Number(req.body.stock):null;
+   if(stockFieldProvided&&!stockCleared&&(!Number.isInteger(stockNum)||stockNum!<0||stockNum!>10000000))return send(res,400,{error:'Stock must be a whole number of 0 or more, or blank for untracked.'});
+   if(!hasPrice&&!stockFieldProvided)return send(res,400,{error:'Provide a price or stock quantity to update.'});
+   const cur=await sql`SELECT id,price_minor,stock_quantity FROM public.products WHERE id=${id} AND tenant_id=${me.tenant_id} LIMIT 1`;
+   if(!cur.length)return send(res,404,{error:'Product not found.'});
+   const nextPriceMinor=hasPrice?Math.round(price!*100):Number(cur[0].price_minor||0);
+   const nextStock=stockFieldProvided?(stockCleared?null:stockNum):cur[0].stock_quantity;
+   await sql`UPDATE public.products SET price_minor=${nextPriceMinor},stock_quantity=${nextStock},updated_at=now() WHERE id=${id} AND tenant_id=${me.tenant_id}`;
+   await audit(sql,me.tenant_id,me.user_id,'product.quick_updated','product',id,{priceMinor:nextPriceMinor,stock:nextStock});
+   return send(res,200,{ok:true,price:nextPriceMinor/100,stockQuantity:nextStock});
+  }
+  if(req.method==='POST'&&action==='products-batch'){
+   if(!['owner','admin','editor'].includes(me.role))return send(res,403,{error:'You do not have permission to modify products.'});
+   const op=String(req.body?.operation||'').trim().toLowerCase();
+   if(!['publish','hide','delete','set_category','set_stock','adjust_stock'].includes(op))return send(res,400,{error:'Unsupported bulk operation.'});
+   if(op==='delete'&&!['owner','admin'].includes(me.role))return send(res,403,{error:'Only an owner or admin can delete products.'});
+   const uuidRe=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+   const rawIds:unknown[]=Array.isArray(req.body?.ids)?req.body.ids:[];
+   const ids=Array.from(new Set(rawIds.map((x)=>String(x||'').trim()).filter((x)=>uuidRe.test(x)))).slice(0,200);
+   if(!ids.length)return send(res,400,{error:'Select at least one valid product.'});
+   let affected=0;
+   if(op==='publish'||op==='hide'){
+    const r=await sql`UPDATE public.products SET is_active=${op==='publish'},updated_at=now() WHERE tenant_id=${me.tenant_id} AND id=ANY(${ids}::uuid[]) RETURNING id`;
+    affected=r.length;
+   }else if(op==='delete'){
+    const r=await sql`DELETE FROM public.products WHERE tenant_id=${me.tenant_id} AND id=ANY(${ids}::uuid[]) RETURNING id`;
+    affected=r.length;
+   }else if(op==='set_category'){
+    const category=String(req.body?.category||'').trim().slice(0,100);
+    if(!category)return send(res,400,{error:'Choose a category to assign.'});
+    const r=await sql`UPDATE public.products SET metadata=jsonb_set(COALESCE(metadata,'{}'::jsonb),'{category}',to_jsonb(${category}::text),true),updated_at=now() WHERE tenant_id=${me.tenant_id} AND id=ANY(${ids}::uuid[]) RETURNING id`;
+    affected=r.length;
+   }else if(op==='set_stock'){
+    const cleared=req.body?.stock===null||req.body?.stock==='';
+    const stockVal=cleared?null:Number(req.body?.stock);
+    if(!cleared&&(!Number.isInteger(stockVal)||stockVal!<0||stockVal!>10000000))return send(res,400,{error:'Stock must be a whole number of 0 or more, or blank for untracked.'});
+    const r=await sql`UPDATE public.products SET stock_quantity=${stockVal},updated_at=now() WHERE tenant_id=${me.tenant_id} AND id=ANY(${ids}::uuid[]) RETURNING id`;
+    affected=r.length;
+   }else if(op==='adjust_stock'){
+    const delta=Number(req.body?.delta);
+    if(!Number.isInteger(delta)||delta<-1000000||delta>1000000||delta===0)return send(res,400,{error:'Enter a non-zero integer stock adjustment.'});
+    const r=await sql`UPDATE public.products SET stock_quantity=GREATEST(0,COALESCE(stock_quantity,0)+${delta}),updated_at=now() WHERE tenant_id=${me.tenant_id} AND id=ANY(${ids}::uuid[]) RETURNING id`;
+    affected=r.length;
+   }
+   if(affected)await audit(sql,me.tenant_id,me.user_id,'products.batch_updated','product',null,{operation:op,affected});
+   return send(res,200,{ok:true,affected});
   }
   if(req.method==='POST'&&action==='product-status'){
    if(!['owner','admin','editor'].includes(me.role))return send(res,403,{error:'You do not have permission.'});

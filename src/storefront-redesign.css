@@ -7754,3 +7754,109 @@ button.sf-progress-step:hover {
     transition: none;
   }
 }
+
+/* ---------- Product Variants & Rating Breakdown ---------- */
+.sf-variants-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sf-variant-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sf-variant-label {
+  font-size: 12.5px;
+  color: var(--sf-muted);
+}
+
+.sf-variant-label strong {
+  color: var(--sf-ink);
+  font-weight: 600;
+}
+
+.sf-variant-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sf-variant-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--sf-radius-sm);
+  border: 1px solid var(--sf-line-strong);
+  background: var(--sf-surface);
+  color: var(--sf-ink);
+  font-size: 13px;
+  font-weight: 600;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.sf-variant-btn:hover {
+  border-color: var(--sf-accent);
+}
+
+.sf-variant-btn.is-selected {
+  border-color: var(--sf-accent);
+  background: var(--sf-accent-soft);
+  color: var(--sf-accent);
+}
+
+.sf-variant-btn.is-out {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.sf-variant-btn small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sf-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sf-rating-breakdown {
+  display: grid;
+  gap: 6px;
+  max-width: 340px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  background: var(--sf-surface);
+  border: 1px solid var(--sf-line);
+  border-radius: var(--sf-radius-md);
+}
+
+.sf-rating-bar-row {
+  display: grid;
+  grid-template-columns: 30px 1fr 28px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--sf-ink-2);
+}
+
+.sf-rating-bar-track {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--sf-stone);
+  overflow: hidden;
+}
+
+.sf-rating-bar-track i {
+  display: block;
+  height: 100%;
+  background: var(--sf-accent);
+  border-radius: 4px;
+}
+
+.sf-rating-bar-row small {
+  text-align: right;
+  color: var(--sf-muted);
+}
+

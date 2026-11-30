@@ -25,6 +25,21 @@ export function StorefrontQuickView({
   const [imageIndex, setImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
+
+  const variantGroups = product && Array.isArray(product.variants)
+    ? product.variants.filter((g) => g && g.name && Array.isArray(g.options) && g.options.length > 0)
+    : [];
+
+  let activePrice = product ? product.price : 0;
+  let activeSku = product?.sku || '';
+  for (const g of variantGroups) {
+    const chosen = g.options.find((o) => o.label === selectedVariants[g.name]) || g.options[0];
+    if (chosen) {
+      if (typeof chosen.price === 'number' && Number.isFinite(chosen.price)) activePrice = chosen.price;
+      if (chosen.sku) activeSku = chosen.sku;
+    }
+  }
 
   const effectiveStock = product && product.stockQuantity !== null && product.stockQuantity > 0 ? product.stockQuantity : null;
   const maxAdd = product ? Math.max(0, Math.min(99, effectiveStock ?? 99) - cartQuantity) : 0;
@@ -34,6 +49,11 @@ export function StorefrontQuickView({
     setImageIndex(0);
     setQuantity(1);
     setAddedFeedback(false);
+    const initial: Record<string, string> = {};
+    for (const g of variantGroups) {
+      if (g.options[0]?.label) initial[g.name] = g.options[0].label;
+    }
+    setSelectedVariants(initial);
   }, [product?.id]);
 
   useEffect(() => {
@@ -137,7 +157,7 @@ export function StorefrontQuickView({
           <div className="sf-qv-info">
             <div className="sf-qv-eyebrow">
               <span>{product.category || 'Shop product'}</span>
-              {product.sku ? <span className="sf-mono">{product.sku}</span> : null}
+              {activeSku ? <span className="sf-mono">{activeSku}</span> : null}
             </div>
 
             <h2 id="sf-qv-title">{product.name}</h2>
@@ -151,11 +171,40 @@ export function StorefrontQuickView({
             )}
 
             <div className="sf-qv-price-row">
-              <strong className="sf-qv-price sf-num">KES {product.price.toLocaleString('en-KE')}</strong>
+              <strong className="sf-qv-price sf-num">KES {activePrice.toLocaleString('en-KE')}</strong>
               <span className="sf-qv-stock">
                 {effectiveStock === null ? 'In stock' : `${effectiveStock} available`}
               </span>
             </div>
+
+            {variantGroups.length > 0 && (
+              <div className="sf-variants-wrap">
+                {variantGroups.map((group) => (
+                  <div className="sf-variant-group" key={group.name}>
+                    <span className="sf-variant-label">
+                      {group.name}: <strong>{selectedVariants[group.name] || group.options[0]?.label}</strong>
+                    </span>
+                    <div className="sf-variant-options">
+                      {group.options.map((opt) => {
+                        const isSelected = (selectedVariants[group.name] || group.options[0]?.label) === opt.label;
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            className={`sf-variant-btn${isSelected ? ' is-selected' : ''}`}
+                            onClick={() =>
+                              setSelectedVariants((prev) => ({ ...prev, [group.name]: opt.label }))
+                            }
+                          >
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="sf-qv-desc">
               {(() => {
