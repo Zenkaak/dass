@@ -30,6 +30,7 @@ async function startServer() {
   }
 
   const [
+    { default: aiHandler },
     { default: authHandler },
     { default: buyerAuthHandler },
     { default: commerceHandler },
@@ -43,6 +44,7 @@ async function startServer() {
     { default: storeHandler },
     { default: storefrontHandler },
   ] = await Promise.all([
+    import('./api/ai.ts'),
     import('./api/auth.ts'),
     import('./api/buyer-auth.ts'),
     import('./api/commerce.ts'),
@@ -84,6 +86,7 @@ async function startServer() {
     };
   };
 
+  app.all('/api/ai', wrap(aiHandler));
   app.all('/api/auth', wrap(authHandler));
   app.all('/api/buyer-auth', wrap(buyerAuthHandler));
   app.all('/api/buyer', commerceGroup('buyer'));
