@@ -44,6 +44,7 @@ function resolveMediaUrl(value:string){
 const storefrontCache=new Map<string,{expires:number;payload:any}>();
 const totalCountCache=new Map<string,{expires:number;total:number}>();
 const tenantStatusChecked=new Map<string,number>();
+const inventoryDefaultsApplied=new Set<string>();
 
 function productOut(p:any,includeMetadata=false){
  const raw=Array.isArray(p.images)?p.images:[];
@@ -123,6 +124,11 @@ export default async function handler(req:any,res:any){
   }
 
   await ensureRuntimeSchema(sql);
+  // Normalize only this shop's inventory once per warm API instance, never the entire marketplace on every read.
+  if(!inventoryDefaultsApplied.has(slug)){
+   await sql`UPDATE public.products p SET stock_quantity=500,updated_at=now() FROM public.tenants t WHERE t.id=p.tenant_id AND t.slug=${slug} AND (p.stock_quantity IS NULL OR p.stock_quantity<=0)`;
+   inventoryDefaultsApplied.add(slug);
+  }
   const nowMs=Date.now();
   const lastStatusCheck=tenantStatusChecked.get(slug)||0;
   if(nowMs-lastStatusCheck>300000){
