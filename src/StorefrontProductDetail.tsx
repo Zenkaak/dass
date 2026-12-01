@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Heart, ShieldCheck, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, Heart, ShieldCheck, Store } from 'lucide-react';
 import { fallbackProductImage, type LiveProduct } from './storefrontMedia';
 import { StorefrontImage } from './StorefrontImage';
 
@@ -56,6 +56,7 @@ export function StorefrontProductDetail({
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
 
   const variantGroups = Array.isArray(product.variants)
     ? product.variants.filter((g) => g && g.name && Array.isArray(g.options) && g.options.length > 0)
@@ -413,9 +414,31 @@ export function StorefrontProductDetail({
               </div>
             </section>
 
-            <section className="sf-pdp-block">
-              <h2>Description</h2>
-              <p style={{ whiteSpace: 'pre-line' }}>{product.description || 'The seller has not added a product description yet.'}</p>
+            <section className="sf-pdp-block sf-pdp-description">
+              <button
+                type="button"
+                className="sf-pdp-description-toggle"
+                aria-expanded={descriptionOpen}
+                onClick={() => setDescriptionOpen((open) => !open)}
+              >
+                <h2>Description</h2>
+                <ChevronDown
+                  size={20}
+                  aria-hidden="true"
+                  style={{ transform: descriptionOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 180ms ease' }}
+                />
+              </button>
+              {descriptionOpen && (
+                <ul className="sf-pdp-description-list">
+                  {(product.description || 'The seller has not added a product description yet.')
+                    .split(/\\r?\\n/)
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .map((line, index) => (
+                      <li key={index}>{line.replace(/^(?:[•*\\-]|∨)\\s*/, '')}</li>
+                    ))}
+                </ul>
+              )}
             </section>
 
             <section className="sf-pdp-block">
