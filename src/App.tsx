@@ -474,7 +474,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
      <div className="sf-card-body">
       <span className="sf-card-cat">{p.category||'Shop'}</span>
       <span className="sf-card-title">{p.name}</span>
-      {((p.ratingCount??0)>0||Number((p as any).catalogRating||0)>0)&&<span className="sf-card-rating"><Star size={12} fill="currentColor"/> {Number((p.ratingCount??0)>0?p.ratingAverage:(p as any).catalogRating||0).toFixed(1)}{(p.ratingCount??0)>0?` (${p.ratingCount})`:Number((p as any).catalogRatingCount||0)>0?` (${Number((p as any).catalogRatingCount).toLocaleString()})`:``}</span>}
+      <span className="sf-card-rating"><Star size={12} fill="currentColor"/> {Number((p.ratingCount??0)>0?p.ratingAverage:(p as any).catalogRating||5).toFixed(1)}{(p.ratingCount??0)>0?` (${p.ratingCount})`:Number((p as any).catalogRatingCount||0)>0?` (${Number((p as any).catalogRatingCount).toLocaleString()})`:``}</span>}
       <div className="sf-card-meta-row">
        <strong className="sf-card-price">KES {p.price.toLocaleString('en-KE')}</strong>
        <small className={'sf-card-stock'+(p.stockQuantity===0?' out':'')}>{p.stockQuantity===0?'Out of stock':p.stockQuantity===null?'Available':`${p.stockQuantity} left`}</small>
@@ -515,10 +515,10 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
      <button type="button" className="sf-collection-card-open sf-card-body-btn" onClick={()=>openProduct(p)}>
       <div className="sf-collection-card-body">
        <span className="sf-collection-card-title">{p.name}</span>
-       {((p.ratingCount??0)>0||Number((p as any).catalogRating||0)>0)&&(
+       {(
         <span className="sf-collection-card-rating">
          <Star size={12} fill="currentColor"/>
-         <strong>{Number((p.ratingCount??0)>0?p.ratingAverage:(p as any).catalogRating||0).toFixed(1)}</strong>
+         <strong>{Number((p.ratingCount??0)>0?p.ratingAverage:(p as any).catalogRating||5).toFixed(1)}</strong>
          {(p.ratingCount??0)>0?<span>({p.ratingCount})</span>:Number((p as any).catalogRatingCount||0)>0&&<span>({Number((p as any).catalogRatingCount).toLocaleString()})</span>}
         </span>
        )}
