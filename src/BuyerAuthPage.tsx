@@ -53,12 +53,12 @@ export function BuyerAuthPage({
     setError('');
     setNotice('');
     try {
-      const d = await call(mode === 'reset' ? 'send-reset-code' : 'send-code', { phone });
+      const d = await call(mode === 'reset' ? 'send-reset-code' : 'send-code', { email });
       setSent(true);
-      setNotice(d.message || (resend ? 'A new SMS code has been sent.' : 'Check your phone for the SMS code.'));
+      setNotice(d.message || (resend ? 'A new code has been sent to your email.' : 'Check your email for the 6-digit code.'));
       return true;
     } catch (e: any) {
-      setError(e.message || 'Could not send SMS code.');
+      setError(e.message || 'Could not send verification email.');
       return false;
     } finally {
       setBusy(false);
@@ -102,7 +102,7 @@ export function BuyerAuthPage({
         const d = await call('login', { phone, password });
         onAuthenticated(d.customer);
       } else {
-        await call('reset-password', { phone, password, code });
+        await call('reset-password', { email, password, code });
         setMode('login');
         setStep(1);
         setSent(false);
@@ -138,7 +138,7 @@ export function BuyerAuthPage({
     mode === 'signup'
       ? `Create your buyer account to shop with ${shopName}.`
       : mode === 'reset'
-      ? 'Enter your mobile number to recover your account.'
+      ? 'Enter your registered email address to recover your account.'
       : `Sign in to your ${shopName} buyer account.`;
 
   return (
@@ -218,15 +218,15 @@ export function BuyerAuthPage({
 
           {((mode === 'signup' && step === 2) || mode !== 'signup') && (
             <label className="sf-field">
-              {mode === 'login' ? 'Phone number or email address' : 'Phone'}
+              {mode === 'login' ? 'Phone number or email address' : mode === 'reset' ? 'Registered email address' : 'Phone'}
               <input
-                type={mode === 'login' ? 'text' : 'tel'}
-                inputMode={mode === 'login' ? 'text' : 'tel'}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                type={mode === 'login' ? 'text' : mode === 'reset' ? 'email' : 'tel'}
+                inputMode={mode === 'login' ? 'text' : mode === 'reset' ? 'email' : 'tel'}
+                value={mode === 'reset' ? email : phone}
+                onChange={(e) => mode === 'reset' ? setEmail(e.target.value.trim()) : setPhone(e.target.value)}
                 required
-                placeholder={mode === 'login' ? '07XX XXX XXX or you@example.com' : 'e.g. 0712 345 678'}
-                autoComplete={mode === 'login' ? 'username' : 'tel'}
+                placeholder={mode === 'login' ? '07XX XXX XXX or you@example.com' : mode === 'reset' ? 'you@example.com' : 'e.g. 0712 345 678'}
+                autoComplete={mode === 'login' ? 'username' : mode === 'reset' ? 'email' : 'tel'}
               />
             </label>
           )}
@@ -282,7 +282,7 @@ export function BuyerAuthPage({
                 className="sf-auth-link"
                 style={{ alignSelf: 'flex-start' }}
                 type="button"
-                disabled={busy || !phone.trim()}
+                disabled={busy || !email.trim()}
                 onClick={() => sendCode(true)}
               >
                 {busy ? 'Sending…' : 'Resend verification code'}
