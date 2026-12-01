@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ArrowUpDown, Baby, Bell, Briefcase, Building2, Car, Check, ChevronDown, ChevronRight, Download, Dumbbell, Flag, Gamepad2, Heart, HelpCircle, Home, Laptop, LogOut, MapPin, Menu, MessageCircle, Moon, Package, PawPrint, Plus, Refrigerator, Search, ShieldCheck, Shirt, ShoppingBag, ShoppingCart, SlidersHorizontal, Smartphone, Sofa, Sparkles, Sprout, Star, Store, Sun, TicketPercent, Tv, UserCheck, UserRound, Wrench, X } from 'lucide-react';
+import { ArrowRight, ArrowUpDown, Baby, Bell, Briefcase, Building2, Car, Check, ChevronDown, ChevronRight, Download, Dumbbell, Flag, Gamepad2, Heart, HelpCircle, Home, Laptop, LogOut, MapPin, Menu, MessageCircle, Moon, Package, PawPrint, Plus, Refrigerator, ShieldCheck, Shirt, ShoppingBag, ShoppingCart, SlidersHorizontal, Smartphone, Sofa, Sparkles, Sprout, Star, Store, Sun, TicketPercent, Tv, UserCheck, UserRound, Wrench, X } from 'lucide-react';
 import { storefrontCategories } from './storefrontCatalog';
 import { marketplaceFaqs } from './marketplaceFaqs';
 import { type LiveProduct } from './storefrontMedia';
