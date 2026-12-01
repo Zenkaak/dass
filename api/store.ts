@@ -732,7 +732,7 @@ export default async function handler(req:any,res:any){
      const n=existing+j,item=category.items[n%category.items.length],number=String(n+1).padStart(2,'0');
      const name=(item+' · DASNET Demo '+number).slice(0,120),sku='DAS-TEST-'+String(ci+1).padStart(2,'0')+'-'+number+'-'+crypto.randomBytes(3).toString('hex').toUpperCase();
      const image='https://images.unsplash.com/'+category.image+'?auto=format&fit=crop&w=640&q=80';
-     rows.push({name,slug:slugify(name)+'-'+crypto.randomBytes(4).toString('hex'),description:'Test catalogue item for '+category.name+'. This sample listing is provided for storefront, search, cart and checkout testing. It is not a real offer.',price_minor:Math.round((250+(ci*173)+(n*97))*100),stock_quantity:5+(n%46),sku,images:[image],metadata:{category:item,test_parent_category:category.name,test_product:true,spotlight:false,tags:'DASNET test catalogue'}});
+     rows.push({name,slug:slugify(name)+'-'+crypto.randomBytes(4).toString('hex'),description:'Test catalogue item for '+category.name+'. This sample listing is provided for storefront, search, cart and checkout testing. It is not a real offer.',price_minor:Math.round((250+(ci*173)+(n*97))*100),stock_quantity:500,sku,images:[image],metadata:{category:item,test_parent_category:category.name,test_product:true,spotlight:false,tags:'DASNET test catalogue'}});
     }
    }
    if(rows.length){
@@ -2051,7 +2051,7 @@ if(req.method==='POST'&&action==='subscription-paystack'){
     const price=hasPrice?Number(r.price):null;
     if(hasPrice&&(!Number.isFinite(price)||price!<0||price!>100000000))return send(res,400,{error:'Invalid price on row '+rowLabel});
     const hasStock=r.stock!==null&&r.stock!==undefined&&String(r.stock).trim()!=='';
-    const stock=hasStock?Number(r.stock):null;
+    const stock=hasStock?Number(r.stock):500;
     if(hasStock&&(!Number.isInteger(stock)||stock!<0||stock!>10000000))return send(res,400,{error:'Invalid stock quantity on row '+rowLabel});
     const hasType=r.type!==undefined&&r.type!==null&&String(r.type).trim()!=='';
     const type=['physical','data_bundle','digital'].includes(String(r.type||'').toLowerCase())?String(r.type).toLowerCase():'physical';
@@ -2187,7 +2187,7 @@ if(req.method==='POST'&&action==='subscription-paystack'){
   }
   if(req.method==='POST'&&action==='product'){
    if(!['owner','admin','editor'].includes(me.role))return send(res,403,{error:'You do not have permission to edit products.'});
-   const b=req.body||{},name=String(b.name||'').trim().slice(0,120),description=String(b.description||'').trim().slice(0,2000),type=['physical','data_bundle','digital'].includes(b.type)?b.type:'physical',price=Number(b.price),stock=b.stock===''||b.stock==null?null:Number(b.stock),sku=String(b.sku||'').trim().slice(0,80)||null,rawMeta=b.metadata&&typeof b.metadata==='object'?b.metadata:{};
+   const b=req.body||{},name=String(b.name||'').trim().slice(0,120),description=String(b.description||'').trim().slice(0,2000),type=['physical','data_bundle','digital'].includes(b.type)?b.type:'physical',price=Number(b.price),stock=b.stock===''||b.stock==null?500:Number(b.stock),sku=String(b.sku||'').trim().slice(0,80)||null,rawMeta=b.metadata&&typeof b.metadata==='object'?b.metadata:{};
    const purchaseCost=rawMeta.purchaseCost===''||rawMeta.purchaseCost==null?null:Number(rawMeta.purchaseCost),taxRate=rawMeta.taxRate===''||rawMeta.taxRate==null?null:Number(rawMeta.taxRate),reorderLevel=rawMeta.reorderLevel===''||rawMeta.reorderLevel==null?null:Number(rawMeta.reorderLevel);
    if(!name||!Number.isFinite(price)||price<0||price>100000000||(stock!==null&&(!Number.isInteger(stock)||stock<0))||(purchaseCost!==null&&(!Number.isFinite(purchaseCost)||purchaseCost<0||purchaseCost>100000000))||(taxRate!==null&&(!Number.isFinite(taxRate)||taxRate<0||taxRate>100))||(reorderLevel!==null&&(!Number.isInteger(reorderLevel)||reorderLevel<0)))return send(res,400,{error:'Enter valid product name, price, stock, purchase cost, tax rate and reorder level.'});
    const cleanVariants=Array.isArray(rawMeta.variants)
