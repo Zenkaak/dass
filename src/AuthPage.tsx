@@ -73,12 +73,12 @@ export function AuthPage({ initial = 'signup' }: { initial?: Mode }) {
     setError('');
     setMessage('');
     try {
-      const d = await call(mode === 'signup' ? 'signup-code' : 'reset-code', { phone });
+      const d = await call(mode === 'signup' ? 'signup-code' : 'reset-code', { email });
       setSent(true);
-      setMessage(d.message || 'Check your phone for the SMS code.');
+      setMessage(d.message || 'Check your email for the 6-digit code.');
       if (mode === 'signup') setStep(4);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send SMS code.');
+      setError(err instanceof Error ? err.message : 'Could not send verification email.');
     } finally {
       setBusy(false);
     }
@@ -131,7 +131,7 @@ export function AuthPage({ initial = 'signup' }: { initial?: Mode }) {
         await call('login', { phone, password });
         window.location.href = '/dashboard';
       } else {
-        const d = await call('reset-password', { phone, code, password });
+        const d = await call('reset-password', { email, code, password });
         setMessage(d.message || 'Password reset. Sign in again.');
         setMode('login');
         setStep(1);
@@ -214,7 +214,7 @@ export function AuthPage({ initial = 'signup' }: { initial?: Mode }) {
                 ? 'Set up your branded storefront and seller workspace.'
                 : mode === 'login'
                 ? 'Access your orders, catalogue, and M-PESA settlement controls.'
-                : 'Enter your registered phone number to receive a reset code.'}
+                : 'Enter your registered email address to receive a reset code.'}
             </p>
           </div>
 
@@ -405,14 +405,14 @@ export function AuthPage({ initial = 'signup' }: { initial?: Mode }) {
                     <label className="dm-auth-field">
                       {mode === 'login' ? 'Phone number or email address' : 'Mobile number'}
                       <input
-                        type={mode === 'login' ? 'text' : 'tel'}
+                        type={mode === 'login' ? 'text' : mode === 'reset' ? 'email' : 'tel'}
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         required
                         placeholder={
                           mode === 'login' ? '07XX XXX XXX or name@example.com' : '07XX XXX XXX'
                         }
-                        autoComplete={mode === 'login' ? 'username' : 'tel'}
+                        autoComplete={mode === 'login' ? 'username' : mode === 'reset' ? 'email' : 'tel'}
                       />
                     </label>
                   )}
@@ -437,7 +437,7 @@ export function AuthPage({ initial = 'signup' }: { initial?: Mode }) {
                       <button
                         className="dm-auth-link"
                         type="button"
-                        disabled={busy || !phone.trim()}
+                        disabled={busy || !(mode === 'reset' ? email.trim() : email.trim())}
                         onClick={sendCode}
                       >
                         {busy ? 'Sending…' : 'Resend verification code'}
@@ -536,7 +536,7 @@ export function AuthPage({ initial = 'signup' }: { initial?: Mode }) {
                           setStep(3);
                         }}
                       >
-                        Change phone number
+                        Change email address
                       </button>
                     )}
                     {mode === 'login' && !emailVerificationRequired && (
