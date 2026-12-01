@@ -474,7 +474,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
      <div className="sf-card-body">
       <span className="sf-card-cat">{p.category||'Shop'}</span>
       <span className="sf-card-title">{p.name}</span>
-      <span className="sf-card-rating"><Star size={12} fill="currentColor"/> {Number((p.ratingCount??0)>0?p.ratingAverage:(p as any).catalogRating||5).toFixed(1)}{(p.ratingCount??0)>0?` (${p.ratingCount})`:Number((p as any).catalogRatingCount||0)>0?` (${Number((p as any).catalogRatingCount).toLocaleString()})`:``}</span>}
+      <span className="sf-card-rating"><Star size={12} fill="currentColor"/> {Number((p.ratingCount??0)>0?p.ratingAverage:(p as any).catalogRating||5).toFixed(1)}{(p.ratingCount??0)>0?` (${p.ratingCount})`:Number((p as any).catalogRatingCount||0)>0?` (${Number((p as any).catalogRatingCount).toLocaleString()})`:``}</span>
       <div className="sf-card-meta-row">
        <strong className="sf-card-price">KES {p.price.toLocaleString('en-KE')}</strong>
        <small className={'sf-card-stock'+(p.stockQuantity===0?' out':'')}>{p.stockQuantity===0?'Out of stock':p.stockQuantity===null?'Available':`${p.stockQuantity} left`}</small>
