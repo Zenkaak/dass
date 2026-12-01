@@ -44,7 +44,7 @@ async function startServer() {
     { default: storeHandler },
     { default: storefrontHandler },
   ] = await Promise.all([
-    import('./api/ai.ts'),
+    import('./server/ai.ts'),
     import('./api/auth.ts'),
     import('./api/buyer-auth.ts'),
     import('./api/commerce.ts'),
