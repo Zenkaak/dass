@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ArrowUpDown, Baby, Bell, Briefcase, Building2, Car, Check, ChevronDown, ChevronRight, Download, Dumbbell, Flag, Gamepad2, Heart, HelpCircle, Home, Laptop, LogOut, MapPin, Menu, MessageCircle, Moon, Package, PawPrint, Plus, Refrigerator, ShieldCheck, Shirt, ShoppingBag, ShoppingCart, SlidersHorizontal, Smartphone, Sofa, Sparkles, Sprout, Star, Store, Sun, TicketPercent, Tv, UserCheck, UserRound, Wrench, X } from 'lucide-react';
+import { ArrowRight, ArrowUpDown, Baby, Bell, Briefcase, Building2, Car, Check, ChevronDown, ChevronRight, Download, Dumbbell, Flag, Gamepad2, Heart, HelpCircle, Home, Laptop, LogOut, MapPin, Menu, MessageCircle, Moon, Package, PawPrint, Plus, Refrigerator, Search, ShieldCheck, Shirt, ShoppingBag, ShoppingCart, SlidersHorizontal, Smartphone, Sofa, Sparkles, Sprout, Star, Store, Sun, TicketPercent, Tv, UserCheck, UserRound, Wrench, X } from 'lucide-react';
 import { storefrontCategories } from './storefrontCatalog';
 import { marketplaceFaqs } from './marketplaceFaqs';
 import { type LiveProduct } from './storefrontMedia';
@@ -588,7 +588,29 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
     </div>
    )}
    <header className="sf-header">
-    <div className={'sf-header-inner'+(compact?' is-compact':'')} style={{justifyContent:'flex-end'}}>
+    <div className={'sf-header-inner'+(compact?' is-compact':'')}>
+     <div className="sf-header-left">
+      <button type="button" className="sf-icon-btn sf-menu-trigger" aria-label="Browse shop categories" onClick={()=>{if(window.innerWidth>760)setDesktopSidebarOpen(v=>!v);else setMobileSidebarOpen(true)}}>
+       <Menu size={22}/>
+      </button>
+      <a className="sf-brand" href={buyerPath('store')} aria-label={shop?.name||'Store home'} title={shop?.name||'Store'} onClick={e=>{e.preventDefault();navigateBuyerPage('store')}}>
+       <strong className="sf-brand-name">{(()=>{const words=String(shop?.name||'').trim().split(/\\s+/).filter(Boolean);if(!words.length)return 'STORE';return words[0].toLowerCase()==='the'&&words.length>1?words[1]:words[0];})()}</strong>
+       <span className={'sf-brand-badge'+(shop?.logoUrl?' has-logo':'')} aria-hidden="true">
+        {shop?.logoUrl?<img src={shop.logoUrl} alt=""/>:<Star size={12} fill="#ffffff" strokeWidth={2}/>}
+       </span>
+      </a>
+     </div>
+     {!compact&&(
+      <form className={'sf-search-form'+(buyerPage.startsWith('collection/')?' is-pill-search':'')} onSubmit={e=>{e.preventDefault();if(document.activeElement instanceof HTMLElement)document.activeElement.blur();if(buyerPage==='store'){window.setTimeout(()=>document.getElementById('market-products-grid')?.scrollIntoView({behavior:'smooth',block:'start'}),60);}else if(!buyerPage.startsWith('collection/')){setFilter('All products');navigateBuyerPage('collection/all-products',true);}}}>
+       <button type="submit" className="sf-search-submit" aria-label="Search products"><Search size={18}/></button>
+       <input type="search" enterKeyHint="search" aria-label="Search products" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products, categories and brands"/>
+       {search.trim()&&(
+        <button type="button" className="sf-search-clear" aria-label="Clear search" onClick={()=>setSearch('')}>
+         <X size={16}/>
+        </button>
+       )}
+      </form>
+     )}
      <div className="sf-header-actions">
       <button type="button" className="sf-header-action" onClick={()=>{setBuyerReturnPage('account');navigateBuyerPage(buyerCustomer?'account':'buyer-login')}} aria-label={buyerCustomer?'My account':'Account'} title={buyerCustomer?'My account':'Sign in'}>
        {buyerCustomer?<UserCheck size={22}/>:<UserRound size={22}/>}
