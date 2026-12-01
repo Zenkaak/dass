@@ -593,7 +593,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
        <Menu size={22}/>
       </button>
       <a className="sf-brand" href={buyerPath('store')} aria-label={shop?.name||'Store home'} title={shop?.name||'Store'} onClick={e=>{e.preventDefault();navigateBuyerPage('store')}}>
-       <strong className="sf-brand-name">{(()=>{const words=String(shop?.name||'').trim().split(/\\s+/).filter(Boolean);if(!words.length)return 'STORE';return words[0].toLowerCase()==='the'&&words.length>1?words[1]:words[0];})()}</strong>
+       <strong className="sf-brand-name">{(()=>{const words=String(shop?.name||'').trim().split(/\s+/).filter(Boolean);if(!words.length)return 'STORE';return words[0].toLowerCase()==='the'&&words.length>1?words[1]:words[0];})()}</strong>
        <span className={'sf-brand-badge'+(shop?.logoUrl?' has-logo':'')} aria-hidden="true">
         {shop?.logoUrl?<img src={shop.logoUrl} alt=""/>:<Star size={12} fill="#ffffff" strokeWidth={2}/>}
        </span>
