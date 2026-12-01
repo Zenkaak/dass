@@ -403,14 +403,24 @@ export function AuthPage({ initial = 'signup' }: { initial?: Mode }) {
 
                   {((mode === 'signup' && step === 3) || mode !== 'signup') && (
                     <label className="dm-auth-field">
-                      {mode === 'login' ? 'Phone number or email address' : 'Mobile number'}
+                      {mode === 'login'
+                        ? 'Phone number or email address'
+                        : mode === 'reset'
+                        ? 'Registered email address'
+                        : 'Mobile number'}
                       <input
                         type={mode === 'login' ? 'text' : mode === 'reset' ? 'email' : 'tel'}
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        value={mode === 'reset' ? email : phone}
+                        onChange={(e) =>
+                          mode === 'reset' ? setEmail(e.target.value.trim()) : setPhone(e.target.value)
+                        }
                         required
                         placeholder={
-                          mode === 'login' ? '07XX XXX XXX or name@example.com' : '07XX XXX XXX'
+                          mode === 'login'
+                            ? '07XX XXX XXX or name@example.com'
+                            : mode === 'reset'
+                            ? 'name@example.com'
+                            : '07XX XXX XXX'
                         }
                         autoComplete={mode === 'login' ? 'username' : mode === 'reset' ? 'email' : 'tel'}
                       />
