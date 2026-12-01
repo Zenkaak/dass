@@ -1757,6 +1757,8 @@
 }
 
 .sf-pdp-stage {
+  width: 94%;
+  margin-inline: auto;
   position: relative;
   aspect-ratio: 4 / 3;
   background: var(--sf-stone);
@@ -1807,6 +1809,8 @@
 }
 
 .sf-pdp-thumbs {
+  width: 94%;
+  margin-inline: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
   gap: 10px;
