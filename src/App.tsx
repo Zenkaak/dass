@@ -818,8 +818,6 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
        <button type="button" className="sf-btn sf-btn-secondary" style={{minHeight:36,padding:'0 12px',fontSize:13}} onClick={()=>navigateBuyerPage('store')}>
         <Store size={15}/> Back to shop
        </button>
-        {buyerTheme==='dark'?<Sun size={17}/>:<Moon size={17}/>}
-       </button>
        <button type="button" className="sf-icon-btn" aria-label="Notifications" onClick={()=>navigateBuyerPage('notifications')} style={{position:'relative'}}>
         <Bell size={18}/>
         {unreadNotifs&&<i className="sf-notif-badge"/>}
