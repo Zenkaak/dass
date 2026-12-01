@@ -91,7 +91,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
   }catch{}
  },[]);
  const previousPaymentStatus=useRef<string|null>(null);const [chatToken,setChatToken]=useState(''),[chatOrderId,setChatOrderId]=useState(''),[chatOrderNumber,setChatOrderNumber]=useState(''),[chatOrder,setChatOrder]=useState<any>(null),[chatMessages,setChatMessages]=useState<any[]>([]),[chatAttachments,setChatAttachments]=useState<any[]>([]),[chatDraft,setChatDraft]=useState(''),[chatSending,setChatSending]=useState(false),[paymentCelebration,setPaymentCelebration]=useState(false),[chatError,setChatError]=useState('');
- const [filter,setFilter]=useState('All products'),[search,setSearch]=useState(''),[sortOrder,setSortOrder]=useState('recommended'),[priceBand,setPriceBand]=useState<'all'|'under-1000'|'1000-5000'|'5000-15000'|'15000-plus'>('all'),[inStockOnly,setInStockOnly]=useState(false),[collectionSheet,setCollectionSheet]=useState<null|'sort'|'filter'>(null),[products,setProducts]=useState<LiveProduct[]>(()=>cachedStorefront?.products||[]);
+ const [filter,setFilter]=useState('All products'),[search,setSearch]=useState(''),[sortOrder,setSortOrder]=useState('recommended'),[priceBand,setPriceBand]=useState<'all'|'under-1000'|'1000-5000'|'5000-15000'|'15000-plus'>('all'),[inStockOnly,setInStockOnly]=useState(false),[catTabsExpanded,setCatTabsExpanded]=useState(false),[collectionSheet,setCollectionSheet]=useState<null|'sort'|'filter'>(null),[products,setProducts]=useState<LiveProduct[]>(()=>cachedStorefront?.products||[]);
  const [catalogueOffset,setCatalogueOffset]=useState(cachedStorefront?.products.length||0),[catalogueTotal,setCatalogueTotal]=useState(cachedStorefront?.totalProducts||0),[catalogueHasMore,setCatalogueHasMore]=useState(true),[loadingMore,setLoadingMore]=useState(false);const catalogueSentinelRef=useRef<HTMLDivElement|null>(null);const [shop,setShop]=useState<{name:string;description:string;logoUrl?:string;whatsappNumber?:string;contactPhone?:string;contactEmail?:string;termsAndConditions?:string;privacyPolicy?:string;returnPolicy?:string;deliveryPolicy?:string;deliveryHomeFee?:number;deliveryPickupFee?:number;cashOnDeliveryEnabled?:boolean;cashOnPickupEnabled?:boolean;faqs?:Array<{question:string;answer:string}>;theme?:string}|null>(()=>cachedStorefront?.shop||null),[loading,setLoading]=useState(!cachedStorefront),[error,setError]=useState(''),[notFound,setNotFound]=useState(false),[cart,setCart]=useState<Record<string,number>>({}),[cartHydrating,setCartHydrating]=useState(false),[selectedProduct,setSelectedProduct]=useState<LiveProduct|null>(null),[quickViewProduct,setQuickViewProduct]=useState<LiveProduct|null>(null),[mobileSidebarOpen,setMobileSidebarOpen]=useState(false),[desktopSidebarOpen,setDesktopSidebarOpen]=useState(false),[buyerMobileNavOpen,setBuyerMobileNavOpen]=useState(false);
  const cartRef=useRef<Record<string,number>>({});
  const guestPendingCartRef=useRef<Record<string,number>>({});
@@ -443,7 +443,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
 
  const isBuyerAccountRoute=buyerPage==='account'||['orders','order-detail','order-tracking','profile','inbox','wishlist','recently-viewed','address-book','vouchers','reviews','notifications','my-reports','report-shop','followed-shops','newsletter','notification-settings','public-profile','account-management','close-account','assistant'].includes(buyerPage)||buyerPage.startsWith('orders/')||buyerPage.startsWith('my-reports/')||buyerPage.startsWith('address-book/');
 
- if(buyerPage==='buyer-login'||buyerPage==='buyer-signup') return <Deferred><BuyerAuthPage slug={slug} shopName={shop?.name||'This shop'} initial={buyerPage==='buyer-signup'?'signup':'login'} theme="light" onBack={()=>navigateBuyerPage('store')} onPolicyNavigate={(page)=>navigateBuyerPage(page)} onAuthenticated={(customer)=>{buyerCustomerRef.current=customer;setBuyerCustomer(customer);buyerAuthCheckedRef.current=true;setBuyerAuthChecked(true);try{const scope=getCartScopeKey(slug);if(customer)sessionStorage.setItem('dasnet-buyer-session-'+scope,JSON.stringify({id:customer.id,name:customer.name,phone:customer.phone,email:customer.email,address:customer.address,alternativePhone:customer.alternativePhone}));}catch{}const guestPending=sanitizeCartMap(guestPendingCartRef.current);guestPendingCartRef.current={};if(slug&&customer?.phone)void hydrateServerCart(slug,Object.keys(guestPending).length?guestPending:undefined,customer.phone);const target=buyerReturnPage||'account';try{sessionStorage.removeItem('dasnet-buyer-return-'+getCartScopeKey(slug));}catch{}setBuyerPage(target);const next=buyerPath(target);if(window.location.pathname!==next)window.history.replaceState({buyerPage:target},'',next)}}/></Deferred>;
+ if(buyerPage==='buyer-login'||buyerPage==='buyer-signup') return <Deferred><BuyerAuthPage slug={slug} shopName={shop?.name||'This shop'} shopLogoUrl={shop?.logoUrl} initial={buyerPage==='buyer-signup'?'signup':'login'} theme="light" onBack={()=>navigateBuyerPage('store')} onPolicyNavigate={(page)=>navigateBuyerPage(page)} onAuthenticated={(customer)=>{buyerCustomerRef.current=customer;setBuyerCustomer(customer);buyerAuthCheckedRef.current=true;setBuyerAuthChecked(true);try{const scope=getCartScopeKey(slug);if(customer)sessionStorage.setItem('dasnet-buyer-session-'+scope,JSON.stringify({id:customer.id,name:customer.name,phone:customer.phone,email:customer.email,address:customer.address,alternativePhone:customer.alternativePhone}));}catch{}const guestPending=sanitizeCartMap(guestPendingCartRef.current);guestPendingCartRef.current={};if(slug&&customer?.phone)void hydrateServerCart(slug,Object.keys(guestPending).length?guestPending:undefined,customer.phone);const target=buyerReturnPage||'account';try{sessionStorage.removeItem('dasnet-buyer-return-'+getCartScopeKey(slug));}catch{}setBuyerPage(target);const next=buyerPath(target);if(window.location.pathname!==next)window.history.replaceState({buyerPage:target},'',next)}}/></Deferred>;
 
  const addSingleToCart=(productId:string,stockQuantity:number|null)=>{
   updateCart(c=>({...c,[productId]:Math.min(99,stockQuantity??99,(c[productId]||0)+1)}));
@@ -907,9 +907,25 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
 
        <div className="sf-cat-tabs" role="tablist" aria-label="Shop by category">
         <button type="button" role="tab" aria-selected={filter==='All products'} className={'sf-cat-tab'+(filter==='All products'?' active':'')} onClick={()=>selectStoreCategory('All products')}>All Categories</button>
-        {storefrontCategories.map(category=>(
-         <button type="button" role="tab" key={category.name} aria-selected={filter===category.name} className={'sf-cat-tab'+(filter===category.name?' active':'')} onClick={()=>selectStoreCategory(category.name)}>{category.name}</button>
-        ))}
+        {(()=>{
+         const quickCount=4;
+         const displayed=catTabsExpanded
+          ? storefrontCategories
+          : storefrontCategories.filter((c,idx)=>idx<quickCount||c.name===filter);
+         const hiddenCount=storefrontCategories.length-displayed.length;
+         return (
+          <>
+           {displayed.map(category=>(
+            <button type="button" role="tab" key={category.name} aria-selected={filter===category.name} className={'sf-cat-tab'+(filter===category.name?' active':'')} onClick={()=>selectStoreCategory(category.name)}>{category.name}</button>
+           ))}
+           {(hiddenCount>0||catTabsExpanded)&&(
+            <button type="button" className="sf-cat-tab sf-cat-tab-toggle" aria-expanded={catTabsExpanded} onClick={()=>setCatTabsExpanded(v=>!v)}>
+             {catTabsExpanded?'Show less':`+${hiddenCount} more`}
+            </button>
+           )}
+          </>
+         );
+        })()}
        </div>
 
        <div className="sf-toolbar" aria-label="Product filters">
