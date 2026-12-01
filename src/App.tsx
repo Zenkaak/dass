@@ -79,8 +79,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
  const initialCartScope=getCartScopeKey(initialSlug);
  const cartScopeRef=useRef<string>(initialCartScope);
  const cachedStorefront=useMemo(()=>readCachedStorefront(slug),[slug]);
- const [buyerTheme,setBuyerTheme]=useState<'light'|'dark'>(()=>{try{const saved=localStorage.getItem('dasnet-sf-theme');if(saved==='dark'||saved==='light')return saved;return window.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'light';}catch{return 'light';}});
- const toggleBuyerTheme=()=>{setBuyerTheme(current=>{const next=current==='dark'?'light':'dark';try{localStorage.setItem('dasnet-sf-theme',next);}catch{}return next;});};
+ const buyerTheme='light' as const;
  const [reconnectTick,setReconnectTick]=useState(0);
  useEffect(()=>{const bump=()=>setReconnectTick(t=>t+1);window.addEventListener('online',bump);return()=>window.removeEventListener('online',bump)},[]);
  useEffect(()=>{
@@ -673,7 +672,6 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
     <div className="sf-drawer-section-label">Discover</div>
     <nav className="sf-drawer-links" aria-label="Shop destinations">
      <PWAInstallButton variant="drawer"/>
-     <button type="button" onClick={toggleBuyerTheme} aria-pressed={buyerTheme==='dark'}><span>{buyerTheme==='dark'?<Sun size={16}/>:<Moon size={16}/>} {buyerTheme==='dark'?'Light mode':'Dark mode'}</span></button>
      <button type="button" onClick={()=>{navigateBuyerPage('collection/all-products');setMobileSidebarOpen(false);setDesktopSidebarOpen(false)}}><span><ShoppingBag size={16}/> All products</span></button>
      <button type="button" onClick={()=>{navigateBuyerPage('collection/top-picks');setMobileSidebarOpen(false);setDesktopSidebarOpen(false)}}><span><Star size={16}/> Top picks</span></button>
      <button type="button" onClick={()=>{navigateBuyerPage('collection/featured-products');setMobileSidebarOpen(false);setDesktopSidebarOpen(false)}}><span><TicketPercent size={16}/> Featured products</span></button>
@@ -793,7 +791,6 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
    onOpenChat={(token,orderNumber,orderId)=>{setChatToken(token||'');setChatOrderId(orderId||'');setChatOrderNumber(orderNumber);setChatMessages([]);setChatAttachments([]);setChatOrder(null);setChatDraft('');setChatError('');}}
    onOrderCreated={(token,orderNumber)=>{setChatToken(token);setChatOrderId('');setChatOrderNumber(orderNumber);setChatError('');}}
    theme={buyerTheme}
-   onToggleTheme={toggleBuyerTheme}
   />
  );
 
@@ -821,7 +818,6 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
        <button type="button" className="sf-btn sf-btn-secondary" style={{minHeight:36,padding:'0 12px',fontSize:13}} onClick={()=>navigateBuyerPage('store')}>
         <Store size={15}/> Back to shop
        </button>
-       <button type="button" className="sf-icon-btn" onClick={toggleBuyerTheme} aria-label={buyerTheme==='dark'?'Switch to light mode':'Switch to dark mode'} aria-pressed={buyerTheme==='dark'} title={buyerTheme==='dark'?'Switch to light mode':'Switch to dark mode'}>
         {buyerTheme==='dark'?<Sun size={17}/>:<Moon size={17}/>}
        </button>
        <button type="button" className="sf-icon-btn" aria-label="Notifications" onClick={()=>navigateBuyerPage('notifications')} style={{position:'relative'}}>
