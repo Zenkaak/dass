@@ -431,7 +431,7 @@ export function AuthPage({ initial = 'signup' }: { initial?: Mode }) {
                           minLength={6}
                           maxLength={6}
                           autoComplete="one-time-code"
-                          placeholder="Enter 6-digit SMS code"
+                          placeholder="Enter 6-digit email code"
                         />
                       </label>
                       <button
