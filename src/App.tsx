@@ -588,50 +588,16 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
     </div>
    )}
    <header className="sf-header">
-    <div className={'sf-header-inner'+(compact?' is-compact':'')}>
-     <div className="sf-header-left">
-      <button type="button" className="sf-icon-btn sf-menu-trigger" aria-label="Browse shop categories" onClick={()=>{if(window.innerWidth>760)setDesktopSidebarOpen(v=>!v);else setMobileSidebarOpen(true)}}>
-       <Menu size={22}/>
-      </button>
-      <a className="sf-brand" href={buyerPath('store')} aria-label={shop?.name||'Store home'} title={shop?.name||'Store'} onClick={e=>{e.preventDefault();navigateBuyerPage('store')}}>
-       <strong className="sf-brand-name">{(()=>{const words=String(shop?.name||'').trim().split(/\s+/).filter(Boolean);if(!words.length)return 'STORE';return words[0].toLowerCase()==='the'&&words.length>1?words[1]:words[0];})()}</strong>
-       <span className={'sf-brand-badge'+(shop?.logoUrl?' has-logo':'')} aria-hidden="true">
-        {shop?.logoUrl?<img src={shop.logoUrl} alt=""/>:<Star size={12} fill="#ffffff" strokeWidth={2}/>}
-       </span>
-      </a>
-     </div>
-     {!compact&&(
-      <form className={'sf-search-form'+(buyerPage.startsWith('collection/')?' is-pill-search':'')} onSubmit={e=>{e.preventDefault();if(document.activeElement instanceof HTMLElement)document.activeElement.blur();if(buyerPage==='store'){window.setTimeout(()=>document.getElementById('market-products-grid')?.scrollIntoView({behavior:'smooth',block:'start'}),60);}else if(!buyerPage.startsWith('collection/')){setFilter('All products');navigateBuyerPage('collection/all-products',true);}}}>
-       <button type="submit" className="sf-search-submit" aria-label="Search products"><Search size={18}/></button>
-       <input type="search" enterKeyHint="search" aria-label="Search products" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products, categories and brands"/>
-       {search.trim()&&(
-        <button type="button" className="sf-search-clear" aria-label="Clear search" onClick={()=>setSearch('')}>
-         <X size={16}/>
-        </button>
-       )}
-      </form>
-     )}
+    <div className={'sf-header-inner'+(compact?' is-compact':'')} style={{justifyContent:'flex-end'}}>
      <div className="sf-header-actions">
-      <PWAInstallButton variant="storefront"/>
-      <button type="button" className="sf-header-action" onClick={toggleBuyerTheme} aria-label={buyerTheme==='dark'?'Switch to light mode':'Switch to dark mode'} aria-pressed={buyerTheme==='dark'} title={buyerTheme==='dark'?'Switch to light mode':'Switch to dark mode'}>
-       {buyerTheme==='dark'?<Sun size={21}/>:<Moon size={21}/>}
-       <span className="sf-header-action-label">{buyerTheme==='dark'?'Light':'Dark'}</span>
-      </button>
-      <button type="button" className="sf-header-action" onClick={()=>{setBuyerReturnPage('account');navigateBuyerPage(buyerCustomer?'account':'buyer-login')}} aria-label={buyerCustomer?'My account':'Account'}>
+      <button type="button" className="sf-header-action" onClick={()=>{setBuyerReturnPage('account');navigateBuyerPage(buyerCustomer?'account':'buyer-login')}} aria-label={buyerCustomer?'My account':'Account'} title={buyerCustomer?'My account':'Sign in'}>
        {buyerCustomer?<UserCheck size={22}/>:<UserRound size={22}/>}
-       <span className="sf-header-action-label">{buyerCustomer?`Hi, ${String(buyerCustomer.name||'Buyer').trim().split(' ')[0]}`:'Account'}</span>
       </button>
-      <button type="button" className="sf-header-action" aria-label="Help & Notifications" aria-expanded={buyerNotificationsOpen} onClick={()=>{if(!buyerCustomer){navigateBuyerPage('faqs')}else setBuyerNotificationsOpen(v=>!v)}}>
-       <Bell size={21}/>
-       <span className="sf-header-action-label">Updates</span>
-       {unreadNotifs&&<i className="sf-notif-badge"/>}
-      </button>
-      <button type="button" className="sf-header-action sf-header-cart" onClick={()=>navigateBuyerPage('cart')} aria-label="Shopping cart">
+      <button type="button" className="sf-header-action sf-header-cart" onClick={()=>navigateBuyerPage('cart')} aria-label="Shopping cart" title="Shopping cart">
        <span className="sf-cart-icon-wrap">
         <ShoppingCart size={22}/>
         {totalCartUnits>0&&<span className="sf-cart-count">{totalCartUnits}</span>}
        </span>
-       <span className="sf-header-action-label">Cart</span>
       </button>
      </div>
     </div>
