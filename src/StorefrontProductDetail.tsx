@@ -292,7 +292,7 @@ export function StorefrontProductDetail({
                 <span aria-hidden="true">·</span>
                 <span>{shopName || 'Shop'}</span>
               </div>
-              <h1 style={{ fontSize: "clamp(22px, 5.2vw, 30px)", fontWeight: 600, lineHeight: 1.18, letterSpacing: "-0.035em" }}>{product.name}</h1>
+              <h1 style={{ fontSize: "clamp(20px, 4.8vw, 26px)", fontWeight: 500, lineHeight: 1.22, letterSpacing: "-0.035em" }}>{product.name}</h1>
               <div className="sf-pdp-submeta">
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <Stars value={summary.average} />
@@ -421,7 +421,7 @@ export function StorefrontProductDetail({
                 onClick={() => setDetailsOpen(true)}
                 style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', padding: '0 0 9px', border: 0, background: 'transparent', color: '#282d32', textAlign: 'left', font: 'inherit', cursor: 'pointer' }}
               >
-                <span style={{ fontSize: 15, fontWeight: 600 }}>Description</span>
+                <span style={{ fontSize: 14, fontWeight: 600 }}>Description</span>
                 <ChevronRight size={20} aria-hidden="true" />
               </button>
               <button
@@ -445,10 +445,10 @@ export function StorefrontProductDetail({
                   <button type="button" onClick={() => setDetailsOpen(false)} aria-label="Back to product" style={{ display: 'inline-flex', alignItems: 'center', padding: 0, border: 0, background: 'transparent', color: '#282d32', cursor: 'pointer' }}>
                     <ArrowLeft size={23} />
                   </button>
-                  <strong style={{ fontSize: 19, fontWeight: 600 }}>Product Details</strong>
+                  <strong style={{ fontSize: 18, fontWeight: 600 }}>Product Details</strong>
                 </header>
                 <article style={{ padding: '18px 15px 30px', fontSize: 14, lineHeight: 1.42, color: '#33383d' }}>
-                  <h2 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 600 }}>Description</h2>
+                  <h2 style={{ margin: '0 0 14px', fontSize: 14, fontWeight: 600 }}>Description</h2>
                   {(product.description || 'The seller has not added a product description yet.')
                     .split(/\r?\n/)
                     .map((line) => line.trim())
