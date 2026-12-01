@@ -123,6 +123,8 @@ export default async function handler(req:any,res:any){
   }
 
   await ensureRuntimeSchema(sql);
+  // DASMARKET default inventory: keep every existing listing purchasable with 500 units when stock is unset or depleted.
+  await sql`UPDATE public.products SET stock_quantity=500,updated_at=now() WHERE stock_quantity IS NULL OR stock_quantity<=0`;
 
   const nowMs=Date.now();
   const lastStatusCheck=tenantStatusChecked.get(slug)||0;
