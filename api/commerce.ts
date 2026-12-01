@@ -1,3 +1,4 @@
+import aiHandler from '../server/ai.js';
 import storeHandler from './store.js';
 
 const ACTIONS:Record<string,Set<string>>={
@@ -20,7 +21,7 @@ const ACTIONS:Record<string,Set<string>>={
 export default async function handler(req:any,res:any){
  const group=String(req.query?.group||'');
  const action=String(req.query?.action||req.body?.action||'');
- const allowed=ACTIONS[group];
+ if(action==='ai')return aiHandler(req,res);\n const allowed=ACTIONS[group];
  if(!allowed)return res.status(404).json({error:'Unknown commerce service.'});
  if(!allowed.has(action))return res.status(404).json({error:'Unknown '+group+' service action.'});
  return storeHandler(req,res);
