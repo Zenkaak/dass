@@ -237,103 +237,6 @@
   color: var(--sf-ink);
 }
 
-/* ---------- Top Announcement Bar ---------- */
-.sf-announcement {
-  background: #0a1628;
-  color: #f8fafc;
-  font-size: 12px;
-}
-
-.sf-announcement { overflow: hidden; }
-.sf-announcement-inner {
-  width: min(100%, var(--sf-container));
-  min-width: 0;
-  margin: 0 auto;
-  padding: 6px clamp(10px, 3vw, 36px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-}
-
-.sf-announcement-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  color: #ffffff;
-  font-family: var(--sf-font-display);
-  font-size: clamp(12.5px, 2vw, 14.5px);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: left;
-}
-
-.sf-announcement-left > span {
-  display: block;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sf-announcement-accent {
-  color: #ffffff;
-  font-weight: 800;
-}
-
-.sf-announcement-right-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.sf-announcement-call {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.05;
-  text-decoration: none;
-  color: #e2e8f0;
-}
-
-.sf-announcement-call small {
-  font-size: 9.5px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.78);
-}
-
-.sf-announcement-call strong {
-  font-family: var(--sf-font-display);
-  font-size: 12.5px;
-  font-weight: 800;
-  color: #ffffff;
-  letter-spacing: 0.01em;
-}
-
-.sf-announcement-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  color: #ffffff;
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.sf-announcement-left:hover,
-.sf-announcement-right:hover {
-  color: var(--sf-accent);
-}
-
 /* ---------- Storefront Sticky Header ---------- */
 .sf-header {
   position: sticky;
@@ -5933,28 +5836,6 @@ button.sf-progress-step:hover {
 }
 
 @media (max-width: 767px) {
-  .sf-announcement-inner {
-    padding: 3px 10px;
-    gap: 8px;
-  }
-
-  .sf-announcement-left {
-    font-size: clamp(10.5px, 2.9vw, 12px);
-  }
-
-  .sf-announcement-call small {
-    font-size: 8.5px;
-    line-height: 1.05;
-  }
-
-  .sf-announcement-call strong {
-    font-size: 11px;
-    line-height: 1.1;
-  }
-
-  .sf-announcement-right {
-    display: none;
-  }
 
   .sf-header-inner {
     grid-template-columns: 1fr auto;

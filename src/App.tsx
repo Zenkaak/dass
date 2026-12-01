@@ -562,30 +562,8 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
  );
 
  const isCheckoutFlowRoute=buyerPage.startsWith('checkout/');
- const promoPhoneRaw=(shop?.contactPhone||shop?.whatsappNumber||'').trim();
- const promoWaDigits=promoPhoneRaw.replace(/\D/g,'');
  const renderStoreHeader=(compact=false)=>(
   <>
-   {!compact&&(
-    <div className="sf-announcement">
-     <div className="sf-announcement-inner">
-      <button type="button" className="sf-announcement-left" onClick={()=>navigateBuyerPage('collection/all-products')}>
-       <span>Direct from <b className="sf-announcement-accent">{shop?.name||'Store'}</b></span>
-      </button>
-      <div className="sf-announcement-right-group">
-       {promoWaDigits.length>=9&&(
-        <a className="sf-announcement-call" href={`https://wa.me/${promoWaDigits.startsWith('0')?'254'+promoWaDigits.slice(1):promoWaDigits}?text=Hello%2C%20I%20would%20like%20to%20order%20from%20${encodeURIComponent(shop?.name||'your store')}.`} target="_blank" rel="noopener noreferrer">
-         <small>Call or WhatsApp</small>
-         <strong>{promoPhoneRaw}</strong>
-        </a>
-       )}
-       <button type="button" className="sf-announcement-right" onClick={()=>navigateBuyerPage('collection/all-products')}>
-        <span>Shop Now</span> <ArrowRight size={13}/>
-       </button>
-      </div>
-     </div>
-    </div>
-   )}
    <header className="sf-header">
     <div className={'sf-header-inner'+(compact?' is-compact':'')}>
      <div className="sf-header-left">
