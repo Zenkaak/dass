@@ -132,59 +132,6 @@ export function StorefrontProductDetail({
     };
   }, [slug, product.id]);
 
-  useEffect(() => {
-    let live = true;
-    fetch('/api/buyer?action=customer-orders&slug=' + encodeURIComponent(slug), {
-      credentials: 'same-origin',
-      cache: 'no-store',
-    })
-      .then(async (r) => {
-        if (!r.ok) return null;
-        const d = await r.json();
-        const match = (d.orders || []).find(
-          (o: any) =>
-            o.paymentStatus === 'succeeded' &&
-            String(o.deliveryStatus || '').toLowerCase() === 'delivered' &&
-            (o.items || []).some((item: any) => item.id === product.id),
-        );
-        if (live) setReviewOrderId(match?.id || '');
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [slug, product.id]);
-
-  async function submitReview(e: any) {
-    e.preventDefault();
-    if ((!token && !reviewOrderId) || body.trim().length < 8 || busy) return;
-    setBusy(true);
-    setMessage('');
-    try {
-      const r = await fetch('/api/buyer?action=product-reviews', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          slug,
-          productId: product.id,
-          ...(token ? { chatToken: token } : { orderId: reviewOrderId }),
-          rating,
-          body: body.trim(),
-        }),
-      });
-      const d = await readJsonSafe(r);
-      if (!r.ok) throw Error(d.error || 'Review submission failed');
-      setReviews(d.reviews || []);
-      setSummary(d.summary || { average: 0, count: 0 });
-      setBody('');
-      setMessage('Your verified-purchase review has been published.');
-    } catch (err: any) {
-      setMessage(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function handleAddToCart() {
     onAdd(quantity);
     setAddedFeedback(true);
