@@ -226,9 +226,9 @@ export function StorefrontProductDetail({
               <h1 style={{ fontSize: 16, fontWeight: 400, lineHeight: 1.3, letterSpacing: "-0.01em", margin: "3px 0 6px" }}>{product.name}</h1>
               <div className="sf-pdp-submeta">
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Stars value={summary.average} />
-                  <strong>{summary.average ? summary.average.toFixed(1) : 'New'}</strong>
-                  <span>({summary.count} verified ratings)</span>
+                  <Stars value={summary.average || product.catalogRating || 5} />
+                  <strong>{(summary.average || product.catalogRating || 5).toFixed(1)}</strong>
+                  <span>{summary.count > 0 ? `(${summary.count} verified ratings)` : 'Catalogue rating'}</span>
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="sf-mono">SKU {activeSku || product.id.slice(0, 8).toUpperCase()}</span>
