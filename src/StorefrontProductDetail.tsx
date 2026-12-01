@@ -415,7 +415,7 @@ export function StorefrontProductDetail({
 
             <section className="sf-pdp-block">
               <h2>Description</h2>
-              <p>{product.description || 'The seller has not added a product description yet.'}</p>
+              <p style={{ whiteSpace: 'pre-line' }}>{product.description || 'The seller has not added a product description yet.'}</p>
             </section>
 
             <section className="sf-pdp-block">
