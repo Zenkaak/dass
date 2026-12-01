@@ -7884,3 +7884,134 @@ button.sf-progress-step:hover {
   color: var(--sf-muted);
 }
 
+
+
+/* ---------- Product-detail content safety for unusual catalogue data ---------- */
+/* Keep long seller-supplied values from widening the PDP grid or clipping on phones. */
+.sf-pdp,
+.sf-pdp > .sf-container,
+.sf-pdp .sf-pdp-layout,
+.sf-pdp .sf-pdp-gallery,
+.sf-pdp .sf-pdp-summary,
+.sf-pdp .sf-pdp-summary > *,
+.sf-pdp .sf-pdp-block,
+.sf-pdp .sf-pdp-seller-row {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sf-pdp .sf-pdp-stage {
+  width: 100%;
+  max-width: 100%;
+}
+
+.sf-pdp .sf-pdp-stage img {
+  object-fit: contain;
+  max-width: 100%;
+}
+
+.sf-pdp .sf-pdp-header h1,
+.sf-pdp .sf-pdp-submeta,
+.sf-pdp .sf-pdp-price,
+.sf-pdp .sf-pdp-stock-text,
+.sf-pdp .sf-pdp-assurance,
+.sf-pdp .sf-pdp-description,
+.sf-pdp .sf-pdp-description button,
+.sf-pdp .sf-pdp-block p,
+.sf-pdp .sf-specs-grid strong,
+.sf-pdp .sf-pdp-seller-row strong,
+.sf-pdp .sf-pdp-seller-row small {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.sf-pdp .sf-pdp-price-row,
+.sf-pdp .sf-pdp-cta-stack,
+.sf-pdp .sf-qty-row {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sf-pdp .sf-pdp-cta-stack {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.sf-pdp .sf-specs-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+}
+
+.sf-pdp .sf-specs-grid > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .sf-pdp {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .sf-pdp > .sf-container {
+    width: 100%;
+    padding-inline: 12px;
+  }
+
+  .sf-pdp .sf-pdp-layout {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .sf-pdp .sf-pdp-gallery,
+  .sf-pdp .sf-pdp-summary {
+    width: 100%;
+  }
+
+  .sf-pdp .sf-pdp-stage {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+  }
+
+  .sf-pdp .sf-pdp-stage img {
+    object-fit: contain;
+  }
+
+  .sf-pdp .sf-pdp-purchase-box {
+    width: 100%;
+    min-width: 0;
+    padding: 14px;
+  }
+
+  .sf-pdp .sf-pdp-price-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .sf-pdp .sf-pdp-price {
+    font-size: clamp(20px, 6vw, 26px);
+  }
+
+  .sf-pdp .sf-pdp-cta-stack {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .sf-pdp .sf-pdp-description button,
+  .sf-pdp .sf-pdp-block p {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .sf-pdp .sf-specs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+
+  .sf-pdp .sf-pdp-seller-row {
+    align-items: flex-start;
+    padding-inline: 12px;
+  }
+}
