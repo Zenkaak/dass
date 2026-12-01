@@ -7467,7 +7467,7 @@ button.sf-progress-step:hover {
 
 .sf-qv-dialog {
   position: relative;
-  width: min(880px, 100%);
+  width: min(1040px, 100%);
   max-height: min(90vh, 680px);
   overflow-y: auto;
   background: var(--sf-surface);
@@ -7501,7 +7501,7 @@ button.sf-progress-step:hover {
 
 .sf-qv-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
   gap: clamp(18px, 3vw, 28px);
   align-items: start;
 }
@@ -7514,14 +7514,15 @@ button.sf-progress-step:hover {
 
 .sf-qv-stage {
   position: relative;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1 / 1;
+  width: 100%;
   background: var(--sf-media-bg);
   border: 1px solid var(--sf-line);
   border-radius: var(--sf-radius-md);
   overflow: hidden;
   display: grid;
   place-items: center;
-  padding: 12px;
+  padding: 4px;
 }
 
 .sf-qv-stage img {
@@ -7590,7 +7591,7 @@ button.sf-progress-step:hover {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-right: 28px;
+  padding-right: 0;
   min-width: 0;
 }
 
@@ -7731,7 +7732,7 @@ button.sf-progress-step:hover {
     gap: 14px;
   }
   .sf-qv-stage {
-    aspect-ratio: 16 / 10;
+    aspect-ratio: 1 / 1;
   }
   .sf-qv-info {
     padding-right: 0;
