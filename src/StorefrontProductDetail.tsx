@@ -383,10 +383,10 @@ export function StorefrontProductDetail({
                     .map((line) => line.trim())
                     .filter(Boolean)
                     .map((line, index) => {
-                      const clean = line.replace(/^\\s*(?:[•*\\-]|∨|◦|o|°|○)\\s*/, '');
-                      const isBullet = /^\\s*(?:[•*\\-]|◦|o|°|○)\\s*/.test(line);
-                      const isHeading = /^(specifications|key features|features|what.?s in the box|package contents)\\s*:?$/i.test(clean);
-                      const parts = clean.split(/(\\*\\*[^*]+\\*\\*)/g);
+                      const clean = line.replace(/^\s*(?:(?:\d+[.)])\s*|[•*\-]|∨|◦|o|°|○)\s*/, '');
+                      const isBullet = /^\s*(?:(?:\d+[.)])\s*|[•*\-]|◦|o|°|○)\s*/.test(line);
+                      const isHeading = /^(specifications|key features|features|what.?s in the box|package contents)\s*:?$/i.test(clean);
+                      const parts = clean.split(/(\*\*[^*]+\*\*)/g);
                       const formatted = parts.map((part, partIndex) => part.startsWith('**') && part.endsWith('**')
                         ? <strong key={partIndex}>{part.slice(2, -2)}</strong>
                         : part);
