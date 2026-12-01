@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/ai",
+      "destination": "/api/commerce?action=ai"
+    },
+    {
       "source": "/api/buyer",
       "destination": "/api/commerce?group=buyer"
     },
