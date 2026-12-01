@@ -569,9 +569,6 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
    {!compact&&(
     <div className="sf-announcement">
      <div className="sf-announcement-inner">
-      <button type="button" className="sf-announcement-left" onClick={()=>navigateBuyerPage('collection/all-products')}>
-       <span>Direct from <b className="sf-announcement-accent">{(()=>{const words=String(shop?.name||'').trim().split(/\s+/).filter(Boolean);return words[0]?.toLowerCase()==='the'&&words.length>1?words[1]:(words[0]||'Store');})()}</b></span>
-      </button>
       <div className="sf-announcement-right-group">
        {promoWaDigits.length>=9&&(
         <a className="sf-announcement-call" href={`https://wa.me/${promoWaDigits.startsWith('0')?'254'+promoWaDigits.slice(1):promoWaDigits}?text=Hello%2C%20I%20would%20like%20to%20order%20from%20${encodeURIComponent(shop?.name||'your store')}.`} target="_blank" rel="noopener noreferrer">
