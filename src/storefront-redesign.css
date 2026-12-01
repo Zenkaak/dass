@@ -379,7 +379,8 @@
 
 .sf-search-form:focus-within {
   background: var(--sf-surface);
-  border-color: var(--sf-line-strong);
+  border-color: var(--sf-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sf-accent) 18%, transparent);
 }
 
 .sf-search-submit {
@@ -405,7 +406,9 @@
   flex-shrink: 0;
 }
 
-.sf-search-form input {
+.sf-search-form input,
+.sf-shell .sf-search-form input:focus,
+.sf-shell .sf-search-form input:focus-visible {
   flex: 1;
   min-width: 0;
   border: 0;
@@ -414,6 +417,7 @@
   font-size: 14px;
   color: var(--sf-ink);
   outline: none;
+  box-shadow: none;
 }
 
 .sf-search-form input[type="search"]::-webkit-search-cancel-button {
