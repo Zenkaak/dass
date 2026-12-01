@@ -45,14 +45,7 @@ export function StorefrontProductDetail({
   onToggleSaved: () => void;
 }) {
   const [imageIndex, setImageIndex] = useState(0);
-  const [reviews, setReviews] = useState<any[]>([]);
   const [summary, setSummary] = useState({ average: 0, count: 0 });
-  const [token, setToken] = useState('');
-  const [reviewOrderId, setReviewOrderId] = useState('');
-  const [rating, setRating] = useState(5);
-  const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
@@ -113,19 +106,10 @@ export function StorefrontProductDetail({
         const d = await readJsonSafe(r);
         if (!r.ok) throw Error(d.error);
         if (live) {
-          setReviews(d.reviews || []);
           setSummary(d.summary || { average: 0, count: 0 });
         }
       })
       .catch(() => {});
-
-    try {
-      const savedOrders = JSON.parse(localStorage.getItem('dasnet-storefront-orders-' + slug) || '[]');
-      const found = Array.isArray(savedOrders)
-        ? savedOrders.find((o: any) => (o.lines || []).some((line: any) => line.product?.id === product.id) && o.chatToken)
-        : null;
-      if (live) setToken(found?.chatToken || '');
-    } catch {}
 
     return () => {
       live = false;
