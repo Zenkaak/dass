@@ -407,23 +407,28 @@ export function AuthPage({ initial = 'signup' }: { initial?: Mode }) {
                         ? 'Phone number or email address'
                         : mode === 'reset'
                         ? 'Registered email address'
-                        : 'Mobile number'}
+                        : 'Email address'}
                       <input
-                        type={mode === 'login' ? 'text' : mode === 'reset' ? 'email' : 'tel'}
-                        value={mode === 'reset' ? email : phone}
+                        type={mode === 'login' ? 'text' : 'email'}
+                        value={mode === 'signup' || mode === 'reset' ? email : phone}
                         onChange={(e) =>
-                          mode === 'reset' ? setEmail(e.target.value.trim()) : setPhone(e.target.value)
+                          mode === 'signup' || mode === 'reset'
+                            ? setEmail(e.target.value.trim())
+                            : setPhone(e.target.value)
                         }
                         required
                         placeholder={
                           mode === 'login'
                             ? '07XX XXX XXX or name@example.com'
-                            : mode === 'reset'
-                            ? 'name@example.com'
-                            : '07XX XXX XXX'
+                            : 'name@example.com'
                         }
-                        autoComplete={mode === 'login' ? 'username' : mode === 'reset' ? 'email' : 'tel'}
+                        autoComplete={mode === 'login' ? 'username' : 'email'}
                       />
+                      {mode === 'signup' && (
+                        <span className="dm-auth-hint">
+                          We’ll send a 6-digit verification code to this email address.
+                        </span>
+                      )}
                     </label>
                   )}
 
@@ -455,23 +460,7 @@ export function AuthPage({ initial = 'signup' }: { initial?: Mode }) {
                     </>
                   )}
 
-                  {mode === 'signup' && step === 4 && (
-                    <label className="dm-auth-field">
-                      Email address
-                      <input
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value.trim())}
-                        required
-                        maxLength={254}
-                        autoComplete="email"
-                        placeholder="name@example.com"
-                      />
-                      <span className="dm-auth-hint">
-                        We’ll send a one-time verification link to activate your shop.
-                      </span>
-                    </label>
-                  )}
+                  
 
                   {(mode === 'login' ||
                     (mode === 'signup' && step === 4) ||
