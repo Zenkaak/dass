@@ -428,7 +428,7 @@ export function StorefrontProductDetail({
                 type="button"
                 onClick={() => setDetailsOpen(true)}
                 aria-label="Read full product description"
-                style={{ display: '-webkit-box', width: '100%', maxHeight: 'none', overflow: 'hidden', padding: 0, border: 0, background: 'transparent', color: '#454c51', textAlign: 'left', font: '400 14px/1.5 inherit', WebkitBoxOrient: 'vertical', WebkitLineClamp: 4, cursor: 'pointer' } as React.CSSProperties}
+                style={{ display: '-webkit-box', width: '100%', maxHeight: 'none', overflow: 'hidden', padding: 0, border: 0, background: 'transparent', color: '#454c51', textAlign: 'left', fontFamily: 'inherit', fontSize: 14, fontWeight: 400, lineHeight: 1.5, WebkitBoxOrient: 'vertical', WebkitLineClamp: 4, cursor: 'pointer' } as React.CSSProperties}
               >
                 {product.description || 'The seller has not added a product description yet.'}
               </button>
