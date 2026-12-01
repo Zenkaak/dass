@@ -18,22 +18,14 @@ function cookie(req:any,res:any,value:string,maxAge:number){const attrs=cookieAt
 function cookieValue(req:any,name:string){const item=String(req.headers.cookie||'').split(';').map((x:string)=>x.trim()).find((x:string)=>x.startsWith(name+'='));try{return item?decodeURIComponent(item.slice(name.length+1)):''}catch{return ''}}
 function globalToken(req:any){return cookieValue(req,'das_buyer_auth')||cookieValue(req,'das_session')}
 function legacyToken(req:any){return cookieValue(req,'das_buyer_session')}
-async function sendCode(phone:string,code:string,purpose:string,shop:string){
- const key=env('OTS_API_TOKEN')||env('SMS_OTS_API_TOKEN'),sender=env('SENDER_ID')||env('SMS_OTS_SENDER_ID');
- if(!key||!sender)throw Error('SMS_CONFIG');
- const response=await fetch('https://sms.ots.co.ke/api/v3/sms/send',{method:'POST',headers:{Authorization:'Bearer '+key,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({recipient:phone,sender_id:sender.trim(),type:'plain',message:`Your ${shop} ${purpose==='signup'?'verification':'password reset'} code is ${code}. It expires in 10 minutes. Never share this code.`})});
- const data:any=await response.json().catch(()=>({}));
- if(!response.ok||data.status===false||data.success===false||data.error)throw Error('SMS_FAILED');
-}
-async function issue(sql:any,phone:string,purpose:'signup'|'password_reset',ip:string,shop:string,tenantId:string){
- const recent=await sql`SELECT id FROM public.auth_otp_challenges WHERE phone=${phone} AND purpose=${purpose} AND created_at>now()-interval '60 seconds' LIMIT 1`;
- if(recent.length)return false;
- const count=await sql`SELECT count(*)::int n FROM public.auth_otp_challenges WHERE phone=${phone} AND purpose=${purpose} AND created_at>now()-interval '1 hour'`;
- if(Number(count[0]?.n||0)>=5)return false;
- const code=String(crypto.randomInt(0,1000000)).padStart(6,'0'),salt=crypto.randomBytes(16).toString('hex');
- const codeHash=hash(`${phone}:${purpose}:${salt}:${code}`);
- const row=await sql`INSERT INTO public.auth_otp_challenges(phone,purpose,code_hash,code_salt,request_ip_hash,expires_at) VALUES(${phone},${purpose},${codeHash},${salt},${hash(ip).slice(0,32)},now()+interval '10 minutes') RETURNING id`;
- try{await sendCode(phone,code,purpose,shop)}catch(error){await sql`UPDATE public.auth_otp_challenges SET consumed_at=now() WHERE id=${row[0].id}`;throw error}if(purpose==='password_reset'){try{const profile=await sql`SELECT email,full_name FROM public.store_customers WHERE tenant_id=${tenantId} AND phone=${phone} LIMIT 1`;if(profile[0]?.email&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(profile[0].email))){const mail=brandedEmail(shop,'Your password reset code','Use this one-time code to reset your buyer account password: '+code+'. It expires in 10 minutes. If you did not request this, ignore this email.');await sendTenantTransactionalEmail(sql,tenantId,{to:String(profile[0].email),subject:'Password reset code — '+shop,...mail,idempotencyKey:'buyer-password-reset-'+row[0].id});}}catch(emailError:any){console.error('Buyer password reset email could not be sent',String(emailError?.message||emailError).slice(0,200));}}
+async function issue(sql:any,email:string,purpose:'signup'|'password_reset',ip:string,shop:string,tenantId:string){
+ const recent=await sql`SELECT id FROM public.auth_otp_challenges WHERE phone=${email} AND purpose=${purpose} AND created_at>now()-interval '60 seconds' LIMIT 1`;if(recent.length)return false;
+ const count=await sql`SELECT count(*)::int n FROM public.auth_otp_challenges WHERE phone=${email} AND purpose=${purpose} AND created_at>now()-interval '1 hour'`;if(Number(count[0]?.n||0)>=5)return false;
+ const code=String(crypto.randomInt(0,1000000)).padStart(6,'0'),salt=crypto.randomBytes(16).toString('hex'),codeHash=hash(`${email}:${purpose}:${salt}:${code}`);
+ const row=await sql`INSERT INTO public.auth_otp_challenges(phone,purpose,code_hash,code_salt,request_ip_hash,expires_at) VALUES(${email},${purpose},${codeHash},${salt},${hash(ip).slice(0,32)},now()+interval '10 minutes') RETURNING id`;
+ const mail=brandedEmail(shop,purpose==='signup'?'Your verification code':'Your password reset code',`Your one-time code is ${code}. It expires in 10 minutes. Never share this code. If you did not request it, ignore this email.`);
+ try{await sendTenantTransactionalEmail(sql,tenantId,{to:email,subject:(purpose==='signup'?'Verification code':'Password reset code')+' — '+shop,...mail,idempotencyKey:'buyer-otp-'+row[0].id});}
+ catch(error){await sql`UPDATE public.auth_otp_challenges SET consumed_at=now() WHERE id=${row[0].id}`;console.error('Buyer OTP email delivery failed',String((error as any)?.message||error).slice(0,160));throw Error('EMAIL_FAILED');}
  return true;
 }
 async function verify(sql:any,phone:string,purpose:'signup'|'password_reset',code:string){
@@ -61,20 +53,20 @@ export default async function handler(req:any,res:any){
   await sql`UPDATE public.store_customers SET is_banned=false,ban_reason=NULL,banned_until=NULL,updated_at=now() WHERE tenant_id=${tenantId} AND is_banned=true AND banned_until IS NOT NULL AND banned_until<=now()`;
 
   if(req.method==='POST'&&action==='send-code'){
-   const phone=phoneOf(body.phone);if(!phone)return send(res,400,{error:'Enter a valid Kenyan mobile number.'});if(await restricted(sql,'buyer',phone,String(body.email||'').trim().toLowerCase(),requestIp(req)))return send(res,403,{error:'This buyer identity is restricted. Contact DASNET support.'});
-   if((await sql`SELECT id FROM public.store_customers WHERE tenant_id=${tenantId} AND phone=${phone} LIMIT 1`).length)return send(res,409,{error:'You already have a buyer profile in this shop. Please sign in.'});
-   if((await sql`SELECT id FROM public.users WHERE phone=${phone} LIMIT 1`).length)return send(res,409,{error:'This phone already has a DASNET identity. Sign in instead; your buyer profile will be created for this shop.'});
+   const email=String(body.email||'').trim().toLowerCase().slice(0,254);if(!/^\\S+@\\S+\\.\\S+$/.test(email))return send(res,400,{error:'Enter a valid email address.'});
+   if(await restricted(sql,'buyer','',email,requestIp(req)))return send(res,403,{error:'This buyer identity is restricted. Contact DASMARKET support.'});
+   if((await sql`SELECT id FROM public.store_customers WHERE tenant_id=${tenantId} AND lower(email)=${email} LIMIT 1`).length)return send(res,409,{error:'You already have a buyer profile in this shop. Please sign in.'});
    const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'').split(',')[0].trim();
-   if(!await issue(sql,phone,'signup',ip,tenant.name,tenantId))return send(res,429,{error:'Please wait before requesting another code.'});
-   return send(res,200,{ok:true,message:'Verification code sent by SMS.'});
+   if(!await issue(sql,email,'signup',ip,tenant.name,tenantId))return send(res,429,{error:'Please wait 60 seconds before requesting another code. A maximum of 5 codes can be requested per hour.'});
+   return send(res,200,{ok:true,message:'A 6-digit verification code has been sent to your email. It expires in 10 minutes.'});
   }
   if(req.method==='POST'&&action==='send-reset-code'){
-   const phone=phoneOf(body.phone);if(!phone)return send(res,400,{error:'Enter a valid Kenyan mobile number.'});
-   const exists=await sql`SELECT id FROM public.users WHERE phone=${phone} LIMIT 1`;
-   if(!exists.length)return send(res,200,{ok:true,message:'If an account exists, a code has been sent.'});
+   const email=String(body.email||'').trim().toLowerCase().slice(0,254);if(!/^\\S+@\\S+\\.\\S+$/.test(email))return send(res,400,{error:'Enter your registered email address.'});
+   const exists=await sql`SELECT c.id FROM public.store_customers c WHERE c.tenant_id=${tenantId} AND lower(c.email)=${email} LIMIT 1`;
+   if(!exists.length)return send(res,200,{ok:true,message:'If an account exists, a verification email will be sent.'});
    const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'').split(',')[0].trim();
-   if(!await issue(sql,phone,'password_reset',ip,tenant.name,tenantId))return send(res,429,{error:'Please wait before requesting another code.'});
-   return send(res,200,{ok:true,message:'Password reset code sent by SMS and, when available, to your registered email.'});
+   if(!await issue(sql,email,'password_reset',ip,tenant.name,tenantId))return send(res,429,{error:'Please wait 60 seconds before requesting another code. A maximum of 5 codes can be requested per hour.'});
+   return send(res,200,{ok:true,message:'A 6-digit password reset code has been sent to your email.'});
   }
   if(req.method==='POST'&&action==='signup'){
    const phone=phoneOf(body.phone),name=String(body.name||'').trim().slice(0,120),email=String(body.email||'').trim().toLowerCase().slice(0,254),altRaw=String(body.alternativePhone||'').trim(),alt=altRaw?phoneOf(altRaw):null,address=String(body.address||'').trim().slice(0,300),password=String(body.password||''),code=String(body.code||'');
@@ -82,7 +74,7 @@ export default async function handler(req:any,res:any){
    if(altRaw&&!alt)return send(res,400,{error:'Enter a valid Kenyan alternative phone number.'});
    if(!validPassword(password))return send(res,400,{error:'Use a password of at least 10 characters with letters and numbers.'});
    if((await sql`SELECT id FROM public.users WHERE phone=${phone} LIMIT 1`).length)return send(res,409,{error:'This phone already has a DASNET identity. Sign in instead.'});
-   if(!await verify(sql,phone,'signup',code))return send(res,400,{error:'The SMS code is invalid or expired.'});
+   if(!await verify(sql,email,'signup',code))return send(res,400,{error:'The code is invalid, expired, or attempts exceeded.'});
    const salt=crypto.randomBytes(16).toString('hex'),token=crypto.randomBytes(32).toString('base64url');
    const rows=await sql`
     WITH new_user AS (
@@ -139,15 +131,15 @@ export default async function handler(req:any,res:any){
    cookie(req,res,token,604800);return send(res,200,{ok:true,customer:customer(rows[0])});
   }
   if(req.method==='POST'&&action==='reset-password'){
-   const phone=phoneOf(body.phone),password=String(body.password||''),code=String(body.code||'');
-   if(!phone||!validPassword(password))return send(res,400,{error:'Use a valid Kenyan phone and a password of at least 10 characters with letters and numbers.'});
-   const users=await sql`SELECT id FROM public.users WHERE phone=${phone} LIMIT 1`;
-   if(!users.length||!await verify(sql,phone,'password_reset',code))return send(res,400,{error:'The SMS code is invalid or expired.'});
+   const email=String(body.email||'').trim().toLowerCase(),password=String(body.password||''),code=String(body.code||'');
+   if(!/^\\S+@\\S+\\.\\S+$/.test(email)||!validPassword(password))return send(res,400,{error:'Enter your registered email and a password of at least 10 characters with letters and numbers.'});
+   const users=await sql`SELECT u.id FROM public.users u JOIN public.store_customers c ON c.user_id=u.id AND c.tenant_id=${tenantId} WHERE lower(c.email)=${email} LIMIT 1`;
+   if(!users.length||!await verify(sql,email,'password_reset',code))return send(res,400,{error:'The code is invalid, expired, or attempts exceeded.'});
    const salt=crypto.randomBytes(16).toString('hex');
    await sql`UPDATE public.users SET password_hash=${passwordHash(password,salt)},password_salt=${salt},updated_at=now() WHERE id=${users[0].id}`;
    await sql`DELETE FROM public.auth_sessions WHERE user_id=${users[0].id}`;
-   await sql`DELETE FROM public.store_customer_sessions WHERE customer_id IN (SELECT id FROM public.store_customers WHERE user_id=${users[0].id} OR phone=${phone})`;
-   return send(res,200,{ok:true,message:'Password reset. Sign in again with your DASNET identity.'});
+   await sql`DELETE FROM public.store_customer_sessions WHERE customer_id IN (SELECT id FROM public.store_customers WHERE user_id=${users[0].id})`;
+   return send(res,200,{ok:true,message:'Password reset. Sign in again with your buyer account.'});
   }
   if(req.method==='POST'&&action==='change-password'){
    const session=globalToken(req);if(!session)return send(res,401,{error:'Sign in to change your password.'});
@@ -205,8 +197,7 @@ export default async function handler(req:any,res:any){
   }
   return send(res,404,{error:'Unknown buyer authentication action'});
  }catch(error:any){
-  if(error?.message==='SMS_CONFIG')return send(res,503,{error:'OTS SMS credentials are not configured.'});
-  if(error?.message==='SMS_FAILED')return send(res,502,{error:'The SMS provider could not send the code. Check OTS sender ID and credits.'});
+  if(error?.message==='EMAIL_FAILED')return send(res,502,{error:'We could not send your verification email. Check the address or try again shortly.'});
   if(error?.message==='DB_CONFIG')return send(res,503,{error:'DASNET database connection is not configured.'});
   if(error?.code==='23505')return send(res,409,{error:'This account is already linked to a profile or shop. Sign in or contact support.'});
   console.error('Buyer auth error',error);return send(res,500,{error:'Buyer authentication failed. Check database migration and configuration.'});
