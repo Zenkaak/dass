@@ -292,7 +292,7 @@ export function StorefrontProductDetail({
                 <span aria-hidden="true">·</span>
                 <span>{shopName || 'Shop'}</span>
               </div>
-              <h1>{product.name}</h1>
+              <h1 style={{ fontSize: "clamp(22px, 5.2vw, 30px)", fontWeight: 600, lineHeight: 1.18, letterSpacing: "-0.035em" }}>{product.name}</h1>
               <div className="sf-pdp-submeta">
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <Stars value={summary.average} />
