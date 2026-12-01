@@ -450,19 +450,19 @@ export function StorefrontProductDetail({
                 <article style={{ padding: '18px 15px 30px', fontSize: 14, lineHeight: 1.42, color: '#33383d' }}>
                   <h2 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 600 }}>Description</h2>
                   {(product.description || 'The seller has not added a product description yet.')
-                    .split(/\\r?\\n/)
+                    .split(/\r?\n/)
                     .map((line) => line.trim())
                     .filter(Boolean)
                     .map((line, index) => {
-                      const clean = line.replace(/^(?:[•*\\-]|∨)\\s*/, '');
-                      const isBullet = /^(?:[•*\\-]|◦)\\s*/.test(line);
+                      const clean = line.replace(/^\\s*(?:[•*\\-]|∨|◦|o|°|○)\\s*/, '');
+                      const isBullet = /^\\s*(?:[•*\\-]|◦|o|°|○)\\s*/.test(line);
                       const isHeading = /^(specifications|key features|features|what.?s in the box|package contents)\\s*:?$/i.test(clean);
                       const parts = clean.split(/(\\*\\*[^*]+\\*\\*)/g);
                       const formatted = parts.map((part, partIndex) => part.startsWith('**') && part.endsWith('**')
                         ? <strong key={partIndex}>{part.slice(2, -2)}</strong>
                         : part);
                       if (isHeading) return <h3 key={index} style={{ margin: '15px 0 5px', fontSize: 14, fontWeight: 500 }}>{clean.replace(/:$/, '')}</h3>;
-                      if (isBullet) return <div key={index} style={{ display: 'flex', gap: 7, margin: '1px 0', paddingLeft: 7 }}><span>•</span><span>{formatted}</span></div>;
+                      if (isBullet) { const nested = /^\\s*(?:◦|o|°|○)\\s*/.test(line); return <div key={index} style={{ display: 'flex', gap: 7, margin: '1px 0', paddingLeft: nested ? 27 : 7 }}><span>{nested ? '◦' : '•'}</span><span>{formatted}</span></div>; }
                       return <p key={index} style={{ margin: '0 0 12px' }}>{formatted}</p>;
                     })}
                   {images.length > 0 && (
