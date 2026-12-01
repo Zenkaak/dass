@@ -138,8 +138,6 @@ export function StorefrontProductDetail({
           </button>
           <span aria-hidden="true">/</span>
           <span>{product.category || 'Products'}</span>
-          <span aria-hidden="true">/</span>
-          <strong>{product.name}</strong>
         </nav>
 
         <div className="sf-pdp-layout">
