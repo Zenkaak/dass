@@ -7151,17 +7151,19 @@ button.sf-progress-step:hover {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 0 13px;
+  min-height: 34px;
+  padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--sf-line-strong);
   background: var(--sf-surface);
   color: var(--sf-ink-2);
   font-size: 13px;
   font-weight: 500;
+  line-height: 1;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .sf-filter-chip:hover {
@@ -7185,45 +7187,69 @@ button.sf-progress-step:hover {
   position: relative;
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--sf-line-strong);
   background: var(--sf-surface);
   color: var(--sf-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
   flex-shrink: 0;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.sf-filter-chip-select:hover {
+  border-color: var(--sf-ink-2);
+  color: var(--sf-ink);
+}
+
+.sf-filter-chip-select:focus-within {
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 1px;
 }
 
 .sf-filter-chip-select.is-active {
   background: var(--sf-accent-soft);
   border-color: var(--sf-accent);
   color: var(--sf-accent);
-}
-
-.sf-filter-chip-select select {
-  appearance: none;
-  -webkit-appearance: none;
-  border: 0;
-  background: transparent;
-  height: 34px;
-  padding: 0 28px 0 13px;
-  font-size: 13px;
-  font-weight: 500;
-  color: inherit;
-  cursor: pointer;
-  max-width: 175px;
-  text-overflow: ellipsis;
-}
-
-.sf-filter-chip-select.is-active select {
   font-weight: 600;
 }
 
-.sf-filter-chip-select svg {
+.sf-filter-chip-label {
+  display: inline-block;
+  max-width: 148px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.sf-filter-chip-select select {
   position: absolute;
-  right: 10px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  font-size: 14px;
+  color: var(--sf-ink);
+  background: var(--sf-surface);
+}
+
+.sf-filter-chip-select svg {
+  flex-shrink: 0;
   pointer-events: none;
   color: currentColor;
+  opacity: 0.78;
 }
 
 .sf-collection-desktop-sort {
@@ -7613,6 +7639,26 @@ button.sf-progress-step:hover {
   .sf-collection-count-desktop,
   .sf-collection-desktop-sort {
     display: none;
+  }
+
+  .sf-collection-chips-bar {
+    padding: 8px 0;
+  }
+
+  .sf-collection-chips {
+    gap: 7px;
+  }
+
+  .sf-filter-chip,
+  .sf-filter-chip-select {
+    min-height: 32px;
+    padding: 0 11px;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+
+  .sf-filter-chip-label {
+    max-width: 118px;
   }
 
   .sf-collection-body {

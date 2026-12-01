@@ -996,6 +996,8 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
         </button>
 
         <div className={'sf-filter-chip-select'+(filter!=='All products'?' is-active':'')}>
+         <span className="sf-filter-chip-label">{filter==='All products'?'Category':filter}</span>
+         <ChevronDown size={14} aria-hidden="true"/>
          <select aria-label="Filter collection by category" value={filter} onChange={e=>setFilter(e.target.value)}>
           <option value="All products">Category</option>
           {storefrontCategories.map(category=>(
@@ -1005,10 +1007,11 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
            </optgroup>
           ))}
          </select>
-         <ChevronDown size={14} aria-hidden="true"/>
         </div>
 
         <div className={'sf-filter-chip-select'+(priceBand!=='all'?' is-active':'')}>
+         <span className="sf-filter-chip-label">{priceBand==='under-1000'?'Under KES 1,000':priceBand==='1000-5000'?'KES 1,000 – 5,000':priceBand==='5000-15000'?'KES 5,000 – 15,000':priceBand==='15000-plus'?'KES 15,000+':'Price'}</span>
+         <ChevronDown size={14} aria-hidden="true"/>
          <select aria-label="Filter collection by price" value={priceBand} onChange={e=>setPriceBand(e.target.value as any)}>
           <option value="all">Price</option>
           <option value="under-1000">Under KES 1,000</option>
@@ -1016,10 +1019,11 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
           <option value="5000-15000">KES 5,000 – 15,000</option>
           <option value="15000-plus">KES 15,000+</option>
          </select>
-         <ChevronDown size={14} aria-hidden="true"/>
         </div>
 
         <div className={'sf-filter-chip-select sf-collection-desktop-sort'+(sortOrder!=='recommended'?' is-active':'')}>
+         <span className="sf-filter-chip-label">{sortOrder==='price-low'?'Price: Low to High':sortOrder==='price-high'?'Price: High to Low':sortOrder==='rating'?'Top Rated':sortOrder==='name'?'Name: A to Z':'Sort: Recommended'}</span>
+         <ChevronDown size={14} aria-hidden="true"/>
          <select aria-label="Sort collection" value={sortOrder} onChange={e=>setSortOrder(e.target.value)}>
           <option value="recommended">Sort: Recommended</option>
           <option value="price-low">Price: Low to High</option>
@@ -1027,7 +1031,6 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
           <option value="rating">Top Rated</option>
           <option value="name">Name: A to Z</option>
          </select>
-         <ChevronDown size={14} aria-hidden="true"/>
         </div>
 
         {(filter!=='All products'||priceBand!=='all'||inStockOnly||search.trim()!==''||sortOrder!=='recommended')&&(
