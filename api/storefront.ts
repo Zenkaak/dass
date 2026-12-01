@@ -183,7 +183,10 @@ export default async function handler(req:any,res:any){
         'category',p.metadata->>'category',
         'parent_category',p.metadata->>'parent_category',
         'spotlight',p.metadata->'spotlight',
-        'test_product',p.metadata->'test_product'
+        'test_product',p.metadata->'test_product',
+        'rating',p.metadata->'rating',
+        'review_count',p.metadata->'review_count',
+        'specifications',p.metadata->'specifications'
       ) AS metadata,
       p.sku,p.created_at
     FROM filtered_products fp
