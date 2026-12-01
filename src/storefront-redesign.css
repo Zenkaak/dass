@@ -1811,12 +1811,19 @@
 .sf-pdp-thumbs {
   width: 94%;
   margin-inline: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  display: flex;
+  flex-wrap: nowrap;
   gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 3px;
+  scrollbar-width: thin;
 }
 
 .sf-pdp-thumbs button {
+  flex: 0 0 76px;
+  width: 76px;
+  min-width: 76px;
   padding: 0;
   aspect-ratio: 4 / 3;
   border: 1px solid var(--sf-line);
@@ -1835,7 +1842,6 @@
   object-fit: cover;
   display: block;
 }
-
 .sf-pdp-summary {
   display: flex;
   flex-direction: column;
