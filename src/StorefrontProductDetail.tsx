@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown, Heart, ShieldCheck, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, Heart, ShieldCheck, Store } from 'lucide-react';
 import { fallbackProductImage, type LiveProduct } from './storefrontMedia';
 import { StorefrontImage } from './StorefrontImage';
 
@@ -56,7 +56,7 @@ export function StorefrontProductDetail({
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
-  const [descriptionOpen, setDescriptionOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const variantGroups = Array.isArray(product.variants)
     ? product.variants.filter((g) => g && g.name && Array.isArray(g.options) && g.options.length > 0)
@@ -414,32 +414,67 @@ export function StorefrontProductDetail({
               </div>
             </section>
 
-            <section className="sf-pdp-block sf-pdp-description">
+            <section className="sf-pdp-block sf-pdp-description" style={{ padding: '14px 0 12px', borderTop: '1px solid #eceff1', borderBottom: '1px solid #eceff1' }}>
               <button
                 type="button"
-                className="sf-pdp-description-toggle"
-                aria-expanded={descriptionOpen}
-                onClick={() => setDescriptionOpen((open) => !open)}
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen(true)}
+                style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', padding: '0 0 9px', border: 0, background: 'transparent', color: '#282d32', textAlign: 'left', font: 'inherit', cursor: 'pointer' }}
               >
-                <h2>Description</h2>
-                <ChevronDown
-                  size={20}
-                  aria-hidden="true"
-                  style={{ transform: descriptionOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 180ms ease' }}
-                />
+                <span style={{ fontSize: 15, fontWeight: 600 }}>Description</span>
+                <ChevronRight size={20} aria-hidden="true" />
               </button>
-              {descriptionOpen && (
-                <ul className="sf-pdp-description-list">
+              <button
+                type="button"
+                onClick={() => setDetailsOpen(true)}
+                aria-label="Read full product description"
+                style={{ display: '-webkit-box', width: '100%', maxHeight: 'none', overflow: 'hidden', padding: 0, border: 0, background: 'transparent', color: '#454c51', textAlign: 'left', font: '400 14px/1.5 inherit', WebkitBoxOrient: 'vertical', WebkitLineClamp: 4, cursor: 'pointer' } as React.CSSProperties}
+              >
+                {product.description || 'The seller has not added a product description yet.'}
+              </button>
+            </section>
+
+            {detailsOpen && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Product Details"
+                style={{ position: 'fixed', inset: 0, zIndex: 1000, overflowY: 'auto', background: '#fff', color: '#282d32', fontFamily: 'inherit' }}
+              >
+                <header style={{ position: 'sticky', top: 0, zIndex: 1, display: 'flex', alignItems: 'center', gap: 14, minHeight: 58, padding: '0 16px', borderBottom: '1px solid #eceff1', background: '#fff', boxShadow: '0 2px 7px #0000000d' }}>
+                  <button type="button" onClick={() => setDetailsOpen(false)} aria-label="Back to product" style={{ display: 'inline-flex', alignItems: 'center', padding: 0, border: 0, background: 'transparent', color: '#282d32', cursor: 'pointer' }}>
+                    <ArrowLeft size={23} />
+                  </button>
+                  <strong style={{ fontSize: 19, fontWeight: 600 }}>Product Details</strong>
+                </header>
+                <article style={{ padding: '18px 15px 30px', fontSize: 14, lineHeight: 1.42, color: '#33383d' }}>
+                  <h2 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 600 }}>Description</h2>
                   {(product.description || 'The seller has not added a product description yet.')
                     .split(/\\r?\\n/)
                     .map((line) => line.trim())
                     .filter(Boolean)
-                    .map((line, index) => (
-                      <li key={index}>{line.replace(/^(?:[•*\\-]|∨)\\s*/, '')}</li>
-                    ))}
-                </ul>
-              )}
-            </section>
+                    .map((line, index) => {
+                      const clean = line.replace(/^(?:[•*\\-]|∨)\\s*/, '');
+                      const isBullet = /^(?:[•*\\-]|◦)\\s*/.test(line);
+                      const isHeading = /^(specifications|key features|features|what.?s in the box|package contents)\\s*:?$/i.test(clean);
+                      const parts = clean.split(/(\\*\\*[^*]+\\*\\*)/g);
+                      const formatted = parts.map((part, partIndex) => part.startsWith('**') && part.endsWith('**')
+                        ? <strong key={partIndex}>{part.slice(2, -2)}</strong>
+                        : part);
+                      if (isHeading) return <h3 key={index} style={{ margin: '15px 0 5px', fontSize: 14, fontWeight: 500 }}>{clean.replace(/:$/, '')}</h3>;
+                      if (isBullet) return <div key={index} style={{ display: 'flex', gap: 7, margin: '1px 0', paddingLeft: 7 }}><span>•</span><span>{formatted}</span></div>;
+                      return <p key={index} style={{ margin: '0 0 12px' }}>{formatted}</p>;
+                    })}
+                  {images.length > 0 && (
+                    <div style={{ display: 'grid', gap: 12, marginTop: 18 }}>
+                      {images.map((src, index) => (
+                        <StorefrontImage key={src + index} src={src} alt={`${product.name} detail ${index + 1}`} preferredWidth={900} responsiveWidths={[400, 640, 900, 1200]} sizes="100vw" />
+                      ))}
+                    </div>
+                  )}
+                </article>
+              </div>
+            )}
 
             <section className="sf-pdp-block">
               <h2>Specifications</h2>
