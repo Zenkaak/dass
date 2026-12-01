@@ -91,7 +91,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
   }catch{}
  },[]);
  const previousPaymentStatus=useRef<string|null>(null);const [chatToken,setChatToken]=useState(''),[chatOrderId,setChatOrderId]=useState(''),[chatOrderNumber,setChatOrderNumber]=useState(''),[chatOrder,setChatOrder]=useState<any>(null),[chatMessages,setChatMessages]=useState<any[]>([]),[chatAttachments,setChatAttachments]=useState<any[]>([]),[chatDraft,setChatDraft]=useState(''),[chatSending,setChatSending]=useState(false),[paymentCelebration,setPaymentCelebration]=useState(false),[chatError,setChatError]=useState('');
- const [filter,setFilter]=useState('All products'),[search,setSearch]=useState(''),[sortOrder,setSortOrder]=useState('recommended'),[priceBand,setPriceBand]=useState<'all'|'under-1000'|'1000-5000'|'5000-15000'|'15000-plus'>('all'),[inStockOnly,setInStockOnly]=useState(false),[catTabsExpanded,setCatTabsExpanded]=useState(false),[collectionSheet,setCollectionSheet]=useState<null|'sort'|'filter'>(null),[products,setProducts]=useState<LiveProduct[]>(()=>cachedStorefront?.products||[]);
+ const [filter,setFilter]=useState('All products'),[search,setSearch]=useState(''),[sortOrder,setSortOrder]=useState('recommended'),[priceBand,setPriceBand]=useState<'all'|'under-1000'|'1000-5000'|'5000-15000'|'15000-plus'>('all'),[inStockOnly,setInStockOnly]=useState(false),[collectionSheet,setCollectionSheet]=useState<null|'sort'|'filter'>(null),[products,setProducts]=useState<LiveProduct[]>(()=>cachedStorefront?.products||[]);
  const [catalogueOffset,setCatalogueOffset]=useState(cachedStorefront?.products.length||0),[catalogueTotal,setCatalogueTotal]=useState(cachedStorefront?.totalProducts||0),[catalogueHasMore,setCatalogueHasMore]=useState(true),[loadingMore,setLoadingMore]=useState(false);const catalogueSentinelRef=useRef<HTMLDivElement|null>(null);const [shop,setShop]=useState<{name:string;description:string;logoUrl?:string;whatsappNumber?:string;contactPhone?:string;contactEmail?:string;termsAndConditions?:string;privacyPolicy?:string;returnPolicy?:string;deliveryPolicy?:string;deliveryHomeFee?:number;deliveryPickupFee?:number;cashOnDeliveryEnabled?:boolean;cashOnPickupEnabled?:boolean;faqs?:Array<{question:string;answer:string}>;theme?:string}|null>(()=>cachedStorefront?.shop||null),[loading,setLoading]=useState(!cachedStorefront),[error,setError]=useState(''),[notFound,setNotFound]=useState(false),[cart,setCart]=useState<Record<string,number>>({}),[cartHydrating,setCartHydrating]=useState(false),[selectedProduct,setSelectedProduct]=useState<LiveProduct|null>(null),[quickViewProduct,setQuickViewProduct]=useState<LiveProduct|null>(null),[mobileSidebarOpen,setMobileSidebarOpen]=useState(false),[desktopSidebarOpen,setDesktopSidebarOpen]=useState(false),[buyerMobileNavOpen,setBuyerMobileNavOpen]=useState(false);
  const cartRef=useRef<Record<string,number>>({});
  const guestPendingCartRef=useRef<Record<string,number>>({});
@@ -907,25 +907,9 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
 
        <div className="sf-cat-tabs" role="tablist" aria-label="Shop by category">
         <button type="button" role="tab" aria-selected={filter==='All products'} className={'sf-cat-tab'+(filter==='All products'?' active':'')} onClick={()=>selectStoreCategory('All products')}>All Categories</button>
-        {(()=>{
-         const quickCount=4;
-         const displayed=catTabsExpanded
-          ? storefrontCategories
-          : storefrontCategories.filter((c,idx)=>idx<quickCount||c.name===filter);
-         const hiddenCount=storefrontCategories.length-displayed.length;
-         return (
-          <>
-           {displayed.map(category=>(
-            <button type="button" role="tab" key={category.name} aria-selected={filter===category.name} className={'sf-cat-tab'+(filter===category.name?' active':'')} onClick={()=>selectStoreCategory(category.name)}>{category.name}</button>
-           ))}
-           {(hiddenCount>0||catTabsExpanded)&&(
-            <button type="button" className="sf-cat-tab sf-cat-tab-toggle" aria-expanded={catTabsExpanded} onClick={()=>setCatTabsExpanded(v=>!v)}>
-             {catTabsExpanded?'Show less':`+${hiddenCount} more`}
-            </button>
-           )}
-          </>
-         );
-        })()}
+        {storefrontCategories.map(category=>(
+         <button type="button" role="tab" key={category.name} aria-selected={filter===category.name} className={'sf-cat-tab'+(filter===category.name?' active':'')} onClick={()=>selectStoreCategory(category.name)}>{category.name}</button>
+        ))}
        </div>
 
        <div className="sf-toolbar" aria-label="Product filters">

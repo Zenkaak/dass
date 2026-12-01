@@ -1259,34 +1259,35 @@
 /* ---------- Horizontal Category & Filter Bar ---------- */
 .sf-cat-tabs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   padding-bottom: 2px;
   margin-bottom: 10px;
+}
+
+.sf-cat-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .sf-cat-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 32px;
-  padding: 0 11px;
+  min-height: 34px;
+  padding: 0 13px;
   border: 1px solid var(--sf-line);
   border-radius: var(--sf-radius-sm);
   background: var(--sf-surface);
   color: var(--sf-ink-2);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-  max-width: 100%;
+  flex-shrink: 0;
   transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
-}
-
-.sf-cat-tab-toggle {
-  border-style: dashed;
-  color: var(--sf-accent);
-  font-weight: 600;
 }
 
 .sf-cat-tab:hover {
@@ -5933,83 +5934,97 @@ button.sf-progress-step:hover {
 
 @media (max-width: 767px) {
   .sf-announcement-inner {
-    padding: 5px 10px;
+    padding: 3px 10px;
     gap: 8px;
   }
 
   .sf-announcement-left {
-    font-size: clamp(11px, 3vw, 12.5px);
+    font-size: clamp(10.5px, 2.9vw, 12px);
   }
 
   .sf-announcement-call small {
-    font-size: 9px;
+    font-size: 8.5px;
+    line-height: 1.05;
   }
 
   .sf-announcement-call strong {
-    font-size: 11.5px;
+    font-size: 11px;
+    line-height: 1.1;
   }
 
   .sf-announcement-right {
     display: none;
   }
 
-  .sf-cat-tabs {
-    gap: 5px;
-  }
-
-  .sf-cat-tab {
-    min-height: 29px;
-    padding: 0 9px;
-    font-size: 11.5px;
-  }
-
   .sf-header-inner {
     grid-template-columns: 1fr auto;
-    gap: 8px;
-    padding: 8px 12px 10px;
+    gap: 5px;
+    padding: 5px 12px 6px;
   }
 
   .sf-brand-name {
     max-width: 175px;
-    font-size: 16.5px;
+    font-size: 15.5px;
   }
 
   .sf-search-form {
     grid-column: 1 / -1;
     order: 3;
     max-width: none;
+    padding: 1px 8px 1px 10px;
+  }
+
+  .sf-search-form input {
+    padding: 5px 8px;
+    font-size: 13px;
+  }
+
+  .sf-search-submit,
+  .sf-search-clear {
+    width: 24px;
+    height: 24px;
   }
 
   .sf-header-action {
-    padding: 0 6px;
+    min-height: 30px;
+    padding: 0 5px;
   }
 
   .sf-header-action-label {
     display: none;
   }
 
+  .sf-hero-wrap {
+    padding-top: 5px;
+    padding-bottom: 0;
+  }
+
   .sf-hero {
-    min-height: 156px;
+    min-height: 100px;
   }
 
   .sf-hero-slide {
     grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
-    min-height: 156px;
+    min-height: 100px;
   }
 
   .sf-hero.has-controls .sf-hero-media-col {
-    padding-bottom: 34px;
+    padding-bottom: 22px;
   }
 
   .sf-hero-copy {
-    padding: 12px 12px 12px 14px;
-    gap: 5px;
+    padding: 7px 10px 7px 12px;
+    gap: 2px;
+  }
+
+  .sf-hero-meta {
+    font-size: 9.5px;
   }
 
   .sf-hero-copy h1,
   .sf-hero-copy h2 {
-    font-size: 15.5px;
-    line-height: 1.2;
+    font-size: 13px;
+    line-height: 1.15;
   }
 
   .sf-hero-desc {
@@ -6017,29 +6032,38 @@ button.sf-progress-step:hover {
   }
 
   .sf-hero-price {
-    font-size: 15.5px;
+    font-size: 13px;
+  }
+
+  .sf-hero-actions {
+    margin-top: 1px;
   }
 
   .sf-hero-actions .sf-btn {
-    min-height: 32px;
-    padding: 0 11px;
-    font-size: 12px;
+    min-height: 26px;
+    padding: 0 9px;
+    font-size: 11px;
   }
 
   .sf-hero-media {
-    min-height: 108px;
-    max-height: 132px;
-    padding: 8px 8px 4px;
+    min-height: 68px;
+    max-height: 76px;
+    padding: 4px 6px 2px;
   }
 
   .sf-hero-media img {
-    max-height: 114px;
+    max-height: 68px;
   }
 
   .sf-hero-controls {
     width: 41%;
-    padding: 4px 6px 6px;
-    gap: 4px;
+    padding: 2px 4px 3px;
+    gap: 3px;
+  }
+
+  .sf-hero-arrow {
+    width: 20px;
+    height: 20px;
   }
 
   .sf-hero-dots button {
@@ -6047,7 +6071,63 @@ button.sf-progress-step:hover {
   }
 
   .sf-hero-dots button.active {
-    width: 16px;
+    width: 14px;
+  }
+
+  .sf-section {
+    padding-top: 7px;
+  }
+
+  .sf-section-head {
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+  }
+
+  .sf-section-head .sf-kicker {
+    display: none;
+  }
+
+  .sf-section-head h2 {
+    font-size: 15.5px;
+    margin-top: 0;
+  }
+
+  .sf-link-action {
+    font-size: 12px;
+    padding: 2px 0;
+  }
+
+  .sf-cat-tabs {
+    gap: 5px;
+    margin-bottom: 5px;
+    padding-bottom: 1px;
+  }
+
+  .sf-cat-tab {
+    min-height: 27px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  .sf-toolbar {
+    padding: 4px 7px;
+    margin-bottom: 6px;
+    gap: 6px;
+  }
+
+  .sf-toolbar-controls {
+    gap: 6px;
+  }
+
+  .sf-toolbar .sf-select {
+    min-height: 28px;
+    height: 28px;
+    padding: 0 6px;
+    font-size: 11.5px;
+  }
+
+  .sf-result-count {
+    font-size: 11px;
   }
 
   .sf-faq-list,
@@ -6185,30 +6265,65 @@ button.sf-progress-step:hover {
   .sf-spotlight-grid,
   .sf-discovery-track {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 6px;
+  }
+
+  .sf-card {
+    border-radius: 10px;
+  }
+
+  .sf-card-fav {
+    top: 5px;
+    right: 5px;
+    width: 26px;
+    height: 26px;
+  }
+
+  .sf-card-media {
+    aspect-ratio: 16 / 9;
   }
 
   .sf-card-body {
-    padding: 8px 9px 6px;
-    gap: 2px;
+    padding: 4px 7px 2px;
+    gap: 1px;
+  }
+
+  .sf-card-cat {
+    font-size: 8.5px;
+    line-height: 1.15;
   }
 
   .sf-card-title {
-    font-size: 12.5px;
-    min-height: 32px;
+    font-size: 11.5px;
+    line-height: 1.15;
+    min-height: 26px;
+  }
+
+  .sf-card-rating {
+    font-size: 10px;
+    line-height: 1.15;
+  }
+
+  .sf-card-meta-row {
+    padding-top: 1px;
   }
 
   .sf-card-price {
-    font-size: 13.5px;
+    font-size: 12.5px;
+    line-height: 1.2;
+  }
+
+  .sf-card-stock {
+    font-size: 9.5px;
   }
 
   .sf-card-foot {
-    padding: 0 9px 9px;
+    padding: 0 7px 5px;
   }
 
   .sf-card-add {
-    min-height: 34px;
-    font-size: 12px;
+    min-height: 27px;
+    font-size: 11px;
   }
 
   .sf-cart-item {
