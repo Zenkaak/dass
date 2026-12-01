@@ -53,7 +53,7 @@ export default async function handler(req:any,res:any){
   await sql`UPDATE public.store_customers SET is_banned=false,ban_reason=NULL,banned_until=NULL,updated_at=now() WHERE tenant_id=${tenantId} AND is_banned=true AND banned_until IS NOT NULL AND banned_until<=now()`;
 
   if(req.method==='POST'&&action==='send-code'){
-   const email=String(body.email||'').trim().toLowerCase().slice(0,254);if(!/^\\S+@\\S+\\.\\S+$/.test(email))return send(res,400,{error:'Enter a valid email address.'});
+   const email=String(body.email||'').trim().toLowerCase().slice(0,254);if(!/^\S+@\S+\.\S+$/.test(email))return send(res,400,{error:'Enter a valid email address.'});
    if(await restricted(sql,'buyer','',email,requestIp(req)))return send(res,403,{error:'This buyer identity is restricted. Contact DASMARKET support.'});
    if((await sql`SELECT id FROM public.store_customers WHERE tenant_id=${tenantId} AND lower(email)=${email} LIMIT 1`).length)return send(res,409,{error:'You already have a buyer profile in this shop. Please sign in.'});
    const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'').split(',')[0].trim();
@@ -61,7 +61,7 @@ export default async function handler(req:any,res:any){
    return send(res,200,{ok:true,message:'A 6-digit verification code has been sent to your email. It expires in 10 minutes.'});
   }
   if(req.method==='POST'&&action==='send-reset-code'){
-   const email=String(body.email||'').trim().toLowerCase().slice(0,254);if(!/^\\S+@\\S+\\.\\S+$/.test(email))return send(res,400,{error:'Enter your registered email address.'});
+   const email=String(body.email||'').trim().toLowerCase().slice(0,254);if(!/^\S+@\S+\.\S+$/.test(email))return send(res,400,{error:'Enter your registered email address.'});
    const exists=await sql`SELECT c.id FROM public.store_customers c WHERE c.tenant_id=${tenantId} AND lower(c.email)=${email} LIMIT 1`;
    if(!exists.length)return send(res,200,{ok:true,message:'If an account exists, a verification email will be sent.'});
    const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'').split(',')[0].trim();
@@ -132,7 +132,7 @@ export default async function handler(req:any,res:any){
   }
   if(req.method==='POST'&&action==='reset-password'){
    const email=String(body.email||'').trim().toLowerCase(),password=String(body.password||''),code=String(body.code||'');
-   if(!/^\\S+@\\S+\\.\\S+$/.test(email)||!validPassword(password))return send(res,400,{error:'Enter your registered email and a password of at least 10 characters with letters and numbers.'});
+   if(!/^\S+@\S+\.\S+$/.test(email)||!validPassword(password))return send(res,400,{error:'Enter your registered email and a password of at least 10 characters with letters and numbers.'});
    const users=await sql`SELECT u.id FROM public.users u JOIN public.store_customers c ON c.user_id=u.id AND c.tenant_id=${tenantId} WHERE lower(c.email)=${email} LIMIT 1`;
    if(!users.length||!await verify(sql,email,'password_reset',code))return send(res,400,{error:'The code is invalid, expired, or attempts exceeded.'});
    const salt=crypto.randomBytes(16).toString('hex');
