@@ -113,7 +113,7 @@ export default async function handler(req:any,res:any){
   const requestedIds=String(req.query?.ids||'').split(',').map((id:string)=>id.trim()).filter((id:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)).slice(0,50);
   const isDetailFetch=Boolean(requestedProductKey||requestedIds.length>0);
   const searchPattern=requestedSearch?('%'+requestedSearch+'%'):'';
-  const cacheKey=!customHost&&!requestedIds.length?`${slug}|${requestedLimit}|${requestedOffset}|${requestedCategory}|${requestedSearch}|${requestedProductKey}`:'';
+  const cacheKey=!requestedIds.length?`${customHost?host:'platform'}|${slug}|${requestedLimit}|${requestedOffset}|${requestedCategory}|${requestedSearch}|${requestedProductKey}`:'';
   if(cacheKey){
    const cached=storefrontCache.get(cacheKey);
    if(cached&&cached.expires>Date.now()){
@@ -123,9 +123,6 @@ export default async function handler(req:any,res:any){
   }
 
   await ensureRuntimeSchema(sql);
-  // DASMARKET default inventory: keep every existing listing purchasable with 500 units when stock is unset or depleted.
-  await sql`UPDATE public.products SET stock_quantity=500,updated_at=now() WHERE stock_quantity IS NULL OR stock_quantity<=0`;
-
   const nowMs=Date.now();
   const lastStatusCheck=tenantStatusChecked.get(slug)||0;
   if(nowMs-lastStatusCheck>300000){
@@ -146,7 +143,7 @@ export default async function handler(req:any,res:any){
   }
 
   const countCacheKey=!isDetailFetch?`${slug}|${requestedCategory}|${requestedSearch}`:'';
-  const cachedTotalEntry=countCacheKey&&requestedOffset>0?totalCountCache.get(countCacheKey):undefined;
+  const cachedTotalEntry=countCacheKey?totalCountCache.get(countCacheKey):undefined;
   const cachedTotal=cachedTotalEntry&&cachedTotalEntry.expires>nowMs?cachedTotalEntry.total:null;
   const fetchLimit=cachedTotal!==null?requestedLimit+1:requestedLimit;
 
@@ -235,7 +232,7 @@ export default async function handler(req:any,res:any){
    if(storefrontCache.size>=150){const first=storefrontCache.keys().next().value;if(first)storefrontCache.delete(first);}
    storefrontCache.set(cacheKey,{expires:Date.now()+60000,payload});
   }
-  res.setHeader('Cache-Control',customHost?'private, no-store, max-age=0':'public, max-age=30, s-maxage=120, stale-while-revalidate=300');
+  res.setHeader('Cache-Control',customHost?'private, max-age=30, stale-while-revalidate=120':'public, max-age=30, s-maxage=120, stale-while-revalidate=300');
   return send(res,200,payload);
  }catch(error:any){
   console.error('storefront API error',error);
