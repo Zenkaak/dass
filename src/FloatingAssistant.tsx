@@ -92,7 +92,9 @@ export function FloatingAssistant() {
       if(authMode==='login' && authStep==='details') {
         setAuthStep('password');
       } else if(authMode==='login' && authStep==='password') {
-        const data=await authCall('begin-login',{email:authEmail,password:authPassword});
+        const email=authEmail.trim().toLowerCase();
+        if(!email || !authPassword) throw new Error('Please enter both your email address and password.');
+        const data=await authCall('begin-login',{email,password:authPassword});
         setAuthStep('verify');setAuthPassword('');
         setAuthNotice(data.message||'A sign-in code has been sent to your email.');
       } else if(authMode==='login') {
