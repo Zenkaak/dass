@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw } from 'lucide-react';
 import './floating-assistant.css';
 
-type ChatMessage = { role: 'user' | 'assistant'; content: string };
+type AssistantProduct = { id: string; name: string; description?: string; price: number; currency: string; stock: number | null; image?: string | null };
+type ChatMessage = { role: 'user' | 'assistant'; content: string; products?: AssistantProduct[] };
 const PLATFORM_HOSTS = new Set(['dasmarket.co.ke','www.dasmarket.co.ke','app.dasmarket.co.ke','mambu.dasmarket.co.ke','localhost','127.0.0.1']);
 const PLATFORM_PATHS = new Set(['','login','signup','reset-password','dashboard','platform-admin','create-online-store','ecommerce-platform','sell-online-with-mpesa','custom-domain-online-store','online-store-management']);
 
@@ -74,7 +75,8 @@ export function FloatingAssistant() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.reply) throw new Error(data.error || 'I couldn’t respond just now. Please try again.');
-      setMessages(current => [...current, { role: 'assistant', content: String(data.reply) }]);
+      const products = Array.isArray(data.products) ? data.products.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string').slice(0, 8) : [];
+      setMessages(current => [...current, { role: 'assistant', content: String(data.reply), products }]);
     } catch (e: any) {
       setError(e?.message || 'Connection problem. Please try again.');
     } finally {
@@ -110,7 +112,24 @@ export function FloatingAssistant() {
             {messages.map((message, index) => (
               <div className={'das-ai-message ' + (message.role === 'user' ? 'is-user' : 'is-assistant')} key={index}>
                 {message.role === 'assistant' && <span className="das-ai-mini-avatar">{isJack ? <ShoppingBag size={13}/> : <Sparkles size={13}/>}</span>}
-                <div className="das-ai-bubble">{message.content}</div>
+                <div className="das-ai-message-content">
+                  <div className="das-ai-bubble">{message.content}</div>
+                  {message.role === 'assistant' && message.products?.length ? (
+                    <div className="das-ai-product-list">
+                      {message.products.map(product => (
+                        <article className="das-ai-product" key={product.id}>
+                          {product.image ? <img src={product.image} alt="" loading="lazy"/> : <span className="das-ai-product-placeholder"><ShoppingBag size={18}/></span>}
+                          <div className="das-ai-product-info">
+                            <strong>{product.name}</strong>
+                            <span>{new Intl.NumberFormat('en-KE', { style: 'currency', currency: product.currency || 'KES', maximumFractionDigits: 0 }).format(Number(product.price || 0))}</span>
+                            {product.stock === 0 ? <small>Out of stock</small> : product.stock == null ? <small>Stock not specified</small> : <small>Available</small>}
+                            <button type="button" disabled={product.stock === 0} onClick={() => window.dispatchEvent(new CustomEvent('dasmarket:assistant-add-to-cart', { detail: { productId: product.id } }))}>Add to cart</button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
               </div>
             ))}
             {sending && <div className="das-ai-message is-assistant"><span className="das-ai-mini-avatar">{isJack ? <ShoppingBag size={13}/> : <Sparkles size={13}/>}</span><div className="das-ai-bubble das-ai-typing"><i/><i/><i/></div></div>}
