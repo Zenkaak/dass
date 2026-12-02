@@ -146,6 +146,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
    if(hasMerge||cartSyncPendingCountRef.current===0){
     cartRef.current=serverCart;
     setCart(serverCart);
+    (window as any).__dasmarketLiveCart = {cart:serverCart,items:Object.entries(serverCart).map(([id,quantity])=>{const product=productsRef.current.find((p:LiveProduct)=>String(p.id)===id);return {id,name:product?.name||'Item',quantity,unitPrice:Number(product?.price)||0,currency:product?.currency||'KES'};})};
    }
    const serverProducts:LiveProduct[]=Array.isArray(data.items)
     ?data.items.map((entry:any)=>entry?.product).filter((p:any):p is LiveProduct=>Boolean(p&&p.id))
@@ -169,7 +170,8 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
   const resolvedNext=sanitizeCartMap(typeof nextOrUpdater==='function'?nextOrUpdater(cartRef.current):nextOrUpdater);
   cartRef.current=resolvedNext;
   setCart(resolvedNext);
-  window.dispatchEvent(new CustomEvent('dasmarket:cart-updated',{detail:{cart:resolvedNext}}));
+  (window as any).__dasmarketLiveCart = {cart:resolvedNext,items:Object.entries(resolvedNext).map(([id,quantity])=>{const product=productsRef.current.find((p:LiveProduct)=>String(p.id)===id);return {id,name:product?.name||'Item',quantity,unitPrice:Number(product?.price)||0,currency:product?.currency||'KES'};})};
+   window.dispatchEvent(new CustomEvent('dasmarket:cart-updated',{detail:{cart:resolvedNext}}));
   const activeCustomer=buyerCustomerRef.current;
   const activeSlug=slugRef.current;
   if(activeCustomer?.phone&&activeSlug){
@@ -214,6 +216,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
     guestPendingCartRef.current={};
     cartRef.current={};
     setCart({});
+     (window as any).__dasmarketLiveCart = {cart:{},items:[]};
     buyerCustomerRef.current=null;
     setBuyerCustomer(null);
     navigateBuyerPage('store');
