@@ -262,13 +262,53 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
  useEffect(()=>{
   const openAssistantCheckout=()=>navigateBuyerPage('checkout/delivery');
   const openAssistantSignIn=()=>navigateBuyerPage('buyer-login');
+  const createAssistantCartShare=async()=>{
+   const activeSlug=slugRef.current;
+   const snapshot={...cartRef.current};
+   try{
+    const response=await fetch('/api/ai',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cart-share-create',assistant:'jack',shopSlug:activeSlug,cart:snapshot})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.url)throw Error(data.error||'Could not create a cart link.');
+    window.dispatchEvent(new CustomEvent('dasmarket:assistant-share-link',{detail:{url:data.url,expiresInDays:data.expiresInDays}}));
+   }catch(error:any){
+    window.dispatchEvent(new CustomEvent('dasmarket:assistant-share-link-error',{detail:{message:error?.message||'Could not create a cart link.'}}));
+   }
+  };
   window.addEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
   window.addEventListener('dasmarket:assistant-signin',openAssistantSignIn);
+  window.addEventListener('dasmarket:assistant-share-cart',createAssistantCartShare);
   return()=>{
    window.removeEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
    window.removeEventListener('dasmarket:assistant-signin',openAssistantSignIn);
+   window.removeEventListener('dasmarket:assistant-share-cart',createAssistantCartShare);
   };
  },[]);
+ useEffect(()=>{
+  const params=new URLSearchParams(window.location.search);
+  const token=params.get('das_cart_share');
+  if(!token||!slug)return;
+  let cancelled=false;
+  (async()=>{
+   try{
+    const response=await fetch('/api/ai',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cart-share-get',assistant:'jack',shopSlug:slug,token})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.cart)throw Error(data.error||'This shared cart could not be opened.');
+    if(cancelled)return;
+    const restored=sanitizeCartMap(data.cart);
+    if(!Object.keys(restored).length)throw Error('There are no available products in this shared cart.');
+    updateCart(restored);
+    navigateBuyerPage('cart');
+    params.delete('das_cart_share');
+    const cleanUrl=window.location.pathname+(params.toString()?'?'+params.toString():'')+window.location.hash;
+    window.history.replaceState({buyerPage:'cart'},'',cleanUrl);
+    window.dispatchEvent(new CustomEvent('dasmarket:assistant-share-restored',{detail:{shop:data.shop,itemCount:Object.keys(restored).length}}));
+   }catch(error:any){
+    if(!cancelled)window.dispatchEvent(new CustomEvent('dasmarket:assistant-share-link-error',{detail:{message:error?.message||'This shared cart could not be opened.'}}));
+   }
+  })();
+  return()=>{cancelled=true;};
+ },[slug]);
+
  useEffect(()=>{
   const addAssistantProduct=(event:Event)=>{
    const productId=String((event as CustomEvent<{productId?:string}>).detail?.productId||'').trim();
