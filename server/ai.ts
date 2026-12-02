@@ -414,10 +414,10 @@ export default async function handler(req: any, res: any) {
     let reply = '';
     if (assistant !== 'jack' && sellerForActions && ['owner','admin','editor'].includes(String(sellerForActions.role))) {
       const request = history[history.length - 1].content;
-      const stockMatch = request.match(/(?:set|change|update)\\s+(?:the\\s+)?(?:stock|quantity)\\s+(?:of|for)\\s+(.+?)\\s+(?:to|at)\\s+(\\d+)/i)
-        || request.match(/(?:set|change|update)\\s+(.+?)\\s+(?:stock|quantity)\\s+(?:to|at)\\s+(\\d+)/i);
-      const priceMatch = request.match(/(?:set|change|update)\\s+(?:the\\s+)?price\\s+(?:of|for)\\s+(.+?)\\s+(?:to|at)\\s+(?:KES\\s*)?([\\d,]+(?:\\.\\d{1,2})?)/i)
-        || request.match(/(?:set|change|update)\\s+(.+?)\\s+price\\s+(?:to|at)\\s+(?:KES\\s*)?([\\d,]+(?:\\.\\d{1,2})?)/i);
+      const stockMatch = request.match(/(?:set|change|update)\s+(?:the\s+)?(?:stock|quantity)\s+(?:of|for)\s+(.+?)\s+(?:to|at)\s+(\d+)/i)
+        || request.match(/(?:set|change|update)\s+(.+?)\s+(?:stock|quantity)\s+(?:to|at)\s+(\d+)/i);
+      const priceMatch = request.match(/(?:set|change|update)\s+(?:the\s+)?price\s+(?:of|for)\s+(.+?)\s+(?:to|at)\s+(?:KES\s*)?([\d,]+(?:\.\d{1,2})?)/i)
+        || request.match(/(?:set|change|update)\s+(.+?)\s+price\s+(?:to|at)\s+(?:KES\s*)?([\d,]+(?:\.\d{1,2})?)/i);
       const match = stockMatch || priceMatch;
       if (match) {
         const productName = safeText(match[1], 100);
