@@ -198,6 +198,42 @@ export default async function handler(req: any, res: any) {
     console.error('[DASMARKET AI] Cart share failed:', safeText(error?.message, 180));
     return send(res, 500, { error: 'We could not prepare that cart link. Please try again.' });
   }
+  if (body.action === 'seller-action-confirm') {
+    try {
+      const sql = getDb();
+      await ensureRuntimeSchema(sql);
+      const seller = await getSeller(sql, req);
+      if (!seller) return send(res, 401, { error: 'Sign in to your seller account before confirming changes.' });
+      if (!['owner','admin','editor'].includes(String(seller.role))) return send(res, 403, { error: 'Your seller role cannot edit products.' });
+      const token = safeText(body.token, 120);
+      if (!/^[A-Za-z0-9_-]{40,100}$/.test(token)) return send(res, 400, { error: 'This action confirmation has expired. Ask DasBot to prepare it again.' });
+      const rows = await sql`UPDATE public.ai_pending_actions SET confirmed_at=now() WHERE token_hash=${sha(token)} AND tenant_id=${seller.tenant_id} AND user_id=${seller.user_id} AND confirmed_at IS NULL AND expires_at>now() RETURNING action_type,payload`;
+      if (!rows[0]) return send(res, 409, { error: 'This action has expired or was already used. Ask DasBot to prepare a fresh preview.' });
+      const payload = rows[0].payload && typeof rows[0].payload === 'object' ? rows[0].payload : {};
+      const productId = String(payload.productId || '');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) return send(res, 400, { error: 'The product reference is invalid.' });
+      const current = await sql`SELECT id,name,price_minor,stock_quantity FROM public.products WHERE id=${productId} AND tenant_id=${seller.tenant_id} LIMIT 1`;
+      if (!current[0]) return send(res, 404, { error: 'That product no longer exists in your shop.' });
+      if (rows[0].action_type === 'set_stock') {
+        if ((current[0].stock_quantity == null ? null : Number(current[0].stock_quantity)) !== (payload.currentValue == null ? null : Number(payload.currentValue))) return send(res, 409, { error: 'Stock changed since the preview. Ask DasBot to prepare a fresh update.' });
+        const next = Number(payload.nextValue);
+        if (!Number.isInteger(next) || next < 0 || next > 10000000) return send(res, 400, { error: 'The proposed stock quantity is invalid.' });
+        await sql`UPDATE public.products SET stock_quantity=${next},updated_at=now() WHERE id=${productId} AND tenant_id=${seller.tenant_id}`;
+        return send(res, 200, { ok: true, action: 'set_stock', productName: current[0].name, value: next, message: 'Stock updated successfully.' });
+      }
+      if (rows[0].action_type === 'set_price') {
+        if (Number(current[0].price_minor) !== Number(payload.currentValue)) return send(res, 409, { error: 'Price changed since the preview. Ask DasBot to prepare a fresh update.' });
+        const nextMinor = Number(payload.nextValue);
+        if (!Number.isInteger(nextMinor) || nextMinor < 0 || nextMinor > 10000000000) return send(res, 400, { error: 'The proposed price is invalid.' });
+        await sql`UPDATE public.products SET price_minor=${nextMinor},updated_at=now() WHERE id=${productId} AND tenant_id=${seller.tenant_id}`;
+        return send(res, 200, { ok: true, action: 'set_price', productName: current[0].name, value: nextMinor/100, message: 'Price updated successfully.' });
+      }
+      return send(res, 400, { error: 'Unsupported seller action.' });
+    } catch (error: any) {
+      console.error('[DASMARKET AI] Seller action confirmation failed:', safeText(error?.message, 180));
+      return send(res, 500, { error: 'The change could not be saved. Please try again.' });
+    }
+  }
   if (body.action === 'conversation-load' || body.action === 'conversation-clear') {
     try {
       const sql = getDb();
@@ -243,6 +279,8 @@ export default async function handler(req: any, res: any) {
     let system = '';
     let productsForUi: any[] = [];
     let persistenceIdentity: { userId: string; tenantId: string } | null = null;
+    let sellerForActions: any = null;
+    let pendingAction: any = null;
     let model = env(assistant === 'jack' ? 'OPENROUTER_JACK_MODEL' : assistant === 'seller' ? 'OPENROUTER_SELLER_MODEL' : 'OPENROUTER_DASBOT_MODEL') || env('OPENROUTER_MODEL') || 'openrouter/free';
 
     if (assistant === 'jack') {
@@ -327,6 +365,7 @@ export default async function handler(req: any, res: any) {
       ].join('\n');
     } else {
       const seller = await getSeller(sql, req);
+      sellerForActions = seller;
       if (seller?.user_id && seller?.tenant_id) persistenceIdentity = { userId: String(seller.user_id), tenantId: String(seller.tenant_id) };
       if (assistant === 'seller' && !seller) return send(res, 401, { error: 'Sign in to your seller account to use the business assistant.' });
       if (assistant === 'dasbot' && !seller) {
@@ -372,7 +411,49 @@ export default async function handler(req: any, res: any) {
         ].join('\n');
       }
     }
-    const reply = await openRouterReply(system, history, model);
+    let reply = '';
+    if (assistant !== 'jack' && sellerForActions && ['owner','admin','editor'].includes(String(sellerForActions.role))) {
+      const request = history[history.length - 1].content;
+      const stockMatch = request.match(/(?:set|change|update)\\s+(?:the\\s+)?(?:stock|quantity)\\s+(?:of|for)\\s+(.+?)\\s+(?:to|at)\\s+(\\d+)/i)
+        || request.match(/(?:set|change|update)\\s+(.+?)\\s+(?:stock|quantity)\\s+(?:to|at)\\s+(\\d+)/i);
+      const priceMatch = request.match(/(?:set|change|update)\\s+(?:the\\s+)?price\\s+(?:of|for)\\s+(.+?)\\s+(?:to|at)\\s+(?:KES\\s*)?([\\d,]+(?:\\.\\d{1,2})?)/i)
+        || request.match(/(?:set|change|update)\\s+(.+?)\\s+price\\s+(?:to|at)\\s+(?:KES\\s*)?([\\d,]+(?:\\.\\d{1,2})?)/i);
+      const match = stockMatch || priceMatch;
+      if (match) {
+        const productName = safeText(match[1], 100);
+        const rows = await sql`SELECT id,name,price_minor,stock_quantity FROM public.products WHERE tenant_id=${sellerForActions.tenant_id} AND is_active=true AND lower(name)=lower(${productName}) LIMIT 2`;
+        const candidates = rows.length ? rows : await sql`SELECT id,name,price_minor,stock_quantity FROM public.products WHERE tenant_id=${sellerForActions.tenant_id} AND is_active=true AND name ILIKE ${'%' + productName + '%'} ORDER BY created_at DESC LIMIT 3`;
+        if (candidates.length !== 1) {
+          reply = candidates.length > 1
+            ? 'I found more than one matching product. Please use the exact product name so I do not change the wrong item.'
+            : 'I could not find that exact product in your active catalogue. Check the product name and try again.';
+        } else {
+          const product = candidates[0];
+          const actionType = stockMatch ? 'set_stock' : 'set_price';
+          const rawValue = String(match[2]).replace(/,/g, '');
+          const nextValue = actionType === 'set_stock' ? Number(rawValue) : Math.round(Number(rawValue) * 100);
+          const valid = actionType === 'set_stock'
+            ? Number.isInteger(nextValue) && nextValue >= 0 && nextValue <= 10000000
+            : Number.isFinite(nextValue) && nextValue >= 0 && nextValue <= 10000000000;
+          if (!valid) {
+            reply = 'That value is outside the allowed range. Please provide a valid ' + (actionType === 'set_stock' ? 'whole-number stock quantity.' : 'price in KES.');
+          } else {
+            const token = crypto.randomBytes(32).toString('base64url');
+            const currentValue = actionType === 'set_stock' ? product.stock_quantity : Number(product.price_minor);
+            const payload = { productId: String(product.id), productName: product.name, currentValue, nextValue };
+            await sql`INSERT INTO public.ai_pending_actions (tenant_id,user_id,token_hash,action_type,payload,expires_at) VALUES (${sellerForActions.tenant_id},${sellerForActions.user_id},${sha(token)},${actionType},${JSON.stringify(payload)}::jsonb,now()+interval '10 minutes')`;
+            pendingAction = {
+              token, actionType, productName: product.name,
+              currentValue: actionType === 'set_stock' ? currentValue : Number(product.price_minor)/100,
+              nextValue: actionType === 'set_stock' ? nextValue : nextValue/100,
+              currency: 'KES', expiresInMinutes: 10,
+            };
+            reply = 'I prepared the change for ' + product.name + '. Please review the current and proposed values below. Nothing changes until you confirm.';
+          }
+        }
+      }
+    }
+    if (!reply) reply = await openRouterReply(system, history, model);
     let conversationId: string | null = null;
     if (body.persistConversation === true && persistenceIdentity) {
       const incoming = [...history, { role: 'assistant', content: reply }].map((item: any) => ({ role: item.role, content: redactCredentials(safeText(item.content, 1800)) }));
@@ -395,7 +476,7 @@ export default async function handler(req: any, res: any) {
         conversationId = inserted[0]?.id ? String(inserted[0].id) : null;
       }
     }
-    return send(res, 200, { ok: true, assistant, reply, model, products: productsForUi, conversationId });
+    return send(res, 200, { ok: true, assistant, reply, model, products: productsForUi, conversationId, pendingAction });
   } catch (error: any) {
     const code = String(error?.message || '');
     if (code === 'AI_NOT_CONFIGURED') return send(res, 503, { error: 'AI assistants are not configured yet. Please contact DASMARKET support.' });
