@@ -46,7 +46,6 @@ export function FloatingAssistant() {
     };
   }, []);
   const isJack = assistant === 'jack';
-  const storefrontHost = window.location.hostname.toLowerCase();
   const showCartButton = isJack;
   const name = isJack ? 'Jack' : 'DasBot';
   const greeting = isJack
