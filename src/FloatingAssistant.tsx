@@ -98,7 +98,7 @@ export function FloatingAssistant() {
         setAuthStep('verify');setAuthPassword('');
         setAuthNotice(data.message||'A sign-in code has been sent to your email.');
       } else if(authMode==='login') {
-        const data=await authCall('verify-login',{email:authEmail,code:authCode});
+        const data=await authCall('verify-login',{email:authEmail.trim().toLowerCase(),code:authCode.trim()});
         window.dispatchEvent(new CustomEvent('dasmarket:buyer-authenticated',{detail:{customer:data.customer}}));
         setAuthOpen(false);setAuthPassword('');setAuthCode('');
         setMessages(current=>[...current,{role:'assistant',content:'Your email is verified and you are signed in. I can now help with your orders and account for this shop.'}]);
