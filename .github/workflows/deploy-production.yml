@@ -39,7 +39,7 @@ jobs:
             echo "::error::VERCEL_TOKEN is missing from GitHub Actions repository secrets."
             exit 1
           fi
-          vercel link --yes --project dass --scope cheruiyott233-4429 --token="$VERCEL_TOKEN"
+          vercel link --yes --project dass --scope cheruiyott233-4429s-projects --token="$VERCEL_TOKEN"
 
       - name: Pull production settings
         run: vercel pull --yes --environment=production --token="${{ secrets.VERCEL_TOKEN }}"
