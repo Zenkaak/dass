@@ -490,7 +490,8 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
   scheduleCheck();
   window.addEventListener('resize',scheduleCheck,{passive:true});
   window.addEventListener('scroll',scheduleCheck,{passive:true});
-  return()=>{if(rafId)window.cancelAnimationFrame(rafId);window.removeEventListener('resize',scheduleCheck);window.removeEventListener('scroll',scheduleCheck)};
+  window.addEventListener('dasmarket:cart-updated',scheduleCheck);
+  return()=>{if(rafId)window.cancelAnimationFrame(rafId);window.removeEventListener('resize',scheduleCheck);window.removeEventListener('scroll',scheduleCheck);window.removeEventListener('dasmarket:cart-updated',scheduleCheck)};
  },[buyerPage,shop?.whatsappNumber]);
  // Customer conversations belong in the customer workspace, not on the public storefront.
  useEffect(()=>{if(!chatToken&&!chatOrderId)return;let live=true;const query=chatToken?'token='+encodeURIComponent(chatToken):'orderId='+encodeURIComponent(chatOrderId)+'&slug='+encodeURIComponent(slug);const refresh=()=>fetch('/api/buyer?action=customer-chat&'+query,{credentials:'same-origin',cache:'no-store'}).then(async r=>{const d=await readApiResponse(r);if(!r.ok)throw Error(d.error||'Could not load conversation');if(live){setChatMessages(d.messages||[]);setChatAttachments(d.attachments||[]);setChatOrder(d.order||null)}}).catch(e=>{if(live)setChatError(e.message)});refresh();const timer=window.setInterval(()=>{if(!document.hidden)refresh();},15000);const onVis=()=>{if(!document.hidden)refresh();};document.addEventListener('visibilitychange',onVis);return()=>{live=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',onVis)}},[chatToken,chatOrderId,slug]);

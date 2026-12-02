@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw, ShoppingCart } from 'lucide-react';
+import jackAvatarImg from './assets/images/jack_assistant_avatar_1796201027299.jpg';
 import './floating-assistant.css';
 
 type AssistantProduct = { id: string; name: string; description?: string; price: number; currency: string; stock: number | null; image?: string | null; quantity?: number };
@@ -59,7 +60,11 @@ export function FloatingAssistant() {
   const [language, setLanguage] = useState('auto');
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
   const busyRef = useRef(false);
+  const [jackAvatarFailed, setJackAvatarFailed] = useState(false);
+  const [bottomOffset, setBottomOffset] = useState<number | null>(null);
   const initialShopSlug = useMemo(() => {
     const host = window.location.hostname.toLowerCase();
     if (host.endsWith('.dasmarket.co.ke') && !['www','app','mambu'].includes(host.split('.')[0])) return host.split('.')[0];
@@ -279,6 +284,67 @@ export function FloatingAssistant() {
     inputRef.current?.focus();
   }, [open, messages, sending]);
 
+  useEffect(() => {
+    let rafId = 0;
+    const measureBottomClearance = () => {
+      rafId = 0;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (!vw || !vh) return;
+      const rightEdge = vw <= 640 ? 12 : 20;
+      const measuredWidth = launcherRef.current?.getBoundingClientRect().width || 0;
+      const expectedWidth = isJack && vw <= 640 ? 50 : Math.max(measuredWidth, 56);
+      const launcherRight = vw - rightEdge;
+      const launcherLeft = launcherRight - expectedWidth;
+      const obstacles = document.querySelectorAll<HTMLElement>(
+        '.sf-mobile-cartbar, .sf-checkout-footer-bar, .sf-collection-floating-bar, .sf-whatsapp-float'
+      );
+      let requiredBottom = 0;
+      for (const el of Array.from(obstacles)) {
+        if (el.getAttribute('aria-hidden') === 'true' || el.classList.contains('is-obscured')) continue;
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        if (rect.bottom <= vh - 120 || rect.top >= vh) continue;
+        if (rect.right <= launcherLeft - 8 || rect.left >= launcherRight + 8) continue;
+        const candidate = Math.ceil(vh - rect.top + 10);
+        if (candidate > requiredBottom) requiredBottom = candidate;
+      }
+      const next = requiredBottom > 0 ? Math.min(requiredBottom, Math.max(88, Math.floor(vh * 0.32))) : null;
+      setBottomOffset(prev => (prev === next ? prev : next));
+    };
+    const schedule = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(measureBottomClearance);
+    };
+    schedule();
+    const observer = typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(mutations => {
+          if (rootRef.current && mutations.every(m => rootRef.current!.contains(m.target))) return;
+          schedule();
+        })
+      : null;
+    if (observer && document.body) {
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    }
+    window.addEventListener('resize', schedule, { passive: true });
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('dasmarket:cart-updated', schedule);
+    window.addEventListener('dasmarket:shop-resolved', schedule);
+    window.addEventListener('dasmarket:platform-route-changed', schedule);
+    window.addEventListener('popstate', schedule);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('dasmarket:cart-updated', schedule);
+      window.removeEventListener('dasmarket:shop-resolved', schedule);
+      window.removeEventListener('dasmarket:platform-route-changed', schedule);
+      window.removeEventListener('popstate', schedule);
+    };
+  }, [isJack, open, cartItemCount]);
+
   async function sendMessage(value?: string) {
     const content = String(value ?? draft).trim();
     if (!content || busyRef.current) return;
@@ -384,12 +450,31 @@ export function FloatingAssistant() {
     setDraft('');
   }
 
+  function renderAvatarVisual(iconSize: number) {
+    if (!isJack) return <Sparkles size={iconSize}/>;
+    if (jackAvatarFailed) return <ShoppingBag size={iconSize}/>;
+    return (
+      <img
+        className="das-ai-avatar-photo"
+        src={jackAvatarImg}
+        alt=""
+        referrerPolicy="no-referrer"
+        onError={() => setJackAvatarFailed(true)}
+      />
+    );
+  }
+
   return (
-    <div className="das-ai-root" data-assistant={assistant}>
+    <div
+      ref={rootRef}
+      className={'das-ai-root' + (bottomOffset !== null ? ' has-bottom-clearance' : '')}
+      data-assistant={assistant}
+      style={bottomOffset !== null ? ({ '--das-ai-bottom': `${bottomOffset}px` } as React.CSSProperties) : undefined}
+    >
       {open && (
         <section className="das-ai-panel" aria-label={name + ' chat'} role="dialog" aria-modal="false">
           <header className="das-ai-header">
-            <div className="das-ai-avatar" aria-hidden="true"><span>{isJack ? <ShoppingBag size={19}/> : <Sparkles size={19}/>}</span></div>
+            <div className="das-ai-avatar" aria-hidden="true"><span>{renderAvatarVisual(19)}</span></div>
             <div className="das-ai-heading"><strong>{name}</strong><small>{isJack ? 'Shopping assistant' : 'DASMARKET support'} · Usually replies instantly</small></div>
             {showCartButton && <button className="das-ai-cartbtn" type="button" title="Open shopping cart" aria-label={cartItemCount + " items in cart. Open cart"} onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("dasmarket:assistant-checkout")); }}><ShoppingCart size={18}/><span>{cartItemCount}</span></button>}
             <button className="das-ai-iconbtn" type="button" aria-label="Start a new chat" onClick={resetChat}><RotateCcw size={17}/></button>
@@ -409,7 +494,7 @@ export function FloatingAssistant() {
           <div className="das-ai-messages" ref={listRef} aria-live="polite">
             {messages.map((message, index) => (
               <div className={'das-ai-message ' + (message.role === 'user' ? 'is-user' : 'is-assistant')} key={index}>
-                {message.role === 'assistant' && <span className="das-ai-mini-avatar">{isJack ? <ShoppingBag size={13}/> : <Sparkles size={13}/>}</span>}
+                {message.role === 'assistant' && <span className="das-ai-mini-avatar">{renderAvatarVisual(13)}</span>}
                 <div className="das-ai-message-content">
                   <div className="das-ai-bubble">{message.content}</div>
                   {message.role === 'assistant' && message.pendingAction ? (
@@ -447,7 +532,7 @@ export function FloatingAssistant() {
                 </div>
               </div>
             ))}
-            {sending && <div className="das-ai-message is-assistant"><span className="das-ai-mini-avatar">{isJack ? <ShoppingBag size={13}/> : <Sparkles size={13}/>}</span><div className="das-ai-bubble das-ai-typing"><i/><i/><i/></div></div>}
+            {sending && <div className="das-ai-message is-assistant"><span className="das-ai-mini-avatar">{renderAvatarVisual(13)}</span><div className="das-ai-bubble das-ai-typing"><i/><i/><i/></div></div>}
           </div>
           {messages.length === 1 && (
             <div className="das-ai-prompts">
@@ -495,8 +580,8 @@ export function FloatingAssistant() {
           <div className="das-ai-footnote"><CircleHelp size={12}/> AI can make mistakes. Verify important details.</div>
         </section>
       )}
-      <button className={'das-ai-launcher' + (open ? ' is-open' : '')} type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close assistant' : 'Open ' + name}>
-        {open ? <X size={23}/> : <><span className="das-ai-launcher-avatar">{isJack ? <ShoppingBag size={19}/> : <Sparkles size={20}/>}</span><span className="das-ai-launcher-label">{name}</span><MessageCircle className="das-ai-launcher-chat" size={16}/></>}
+      <button ref={launcherRef} className={'das-ai-launcher' + (open ? ' is-open' : '')} type="button" title={open ? 'Close assistant' : 'Chat with ' + name} onClick={() => setOpen(value => !value)} aria-label={open ? 'Close assistant' : 'Chat with ' + name}>
+        {open ? <X size={23}/> : <><span className="das-ai-launcher-avatar">{renderAvatarVisual(19)}</span><span className="das-ai-launcher-label">{name}</span><span className="das-ai-launcher-chat" aria-hidden="true"><MessageCircle size={isJack ? 12 : 16}/></span></>}
       </button>
     </div>
   );
