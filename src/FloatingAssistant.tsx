@@ -62,6 +62,52 @@ export function FloatingAssistant() {
   const [loadingSavedChat, setLoadingSavedChat] = useState(false);
   const [confirmingActionToken, setConfirmingActionToken] = useState('');
   const [shopContact, setShopContact] = useState<AssistantContact | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'login'|'signup'|'reset'>('login');
+  const [authStep, setAuthStep] = useState<'details'|'verify'>('details');
+  const [authName, setAuthName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPhone, setAuthPhone] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authCode, setAuthCode] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
+  const [authError, setAuthError] = useState('');
+  async function authCall(action:string, payload:Record<string,string>={}) {
+    const response = await fetch('/api/buyer-auth?action='+encodeURIComponent(action), {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug:shopSlug,...payload})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error||'Account request failed.');
+    return data;
+  }
+  async function submitAuth(event:React.FormEvent) {
+    event.preventDefault(); if(authBusy)return;
+    setAuthBusy(true);setAuthError('');setAuthNotice('');
+    try {
+      if(authMode==='login') {
+        const data=await authCall('login',{phone:authEmail,password:authPassword});
+        window.dispatchEvent(new CustomEvent('dasmarket:buyer-authenticated',{detail:{customer:data.customer}}));
+        setAuthOpen(false);setAuthPassword('');
+        setMessages(current=>[...current,{role:'assistant',content:'You are signed in. I can now help you with your orders and account for this shop.'}]);
+      } else if(authMode==='signup' && authStep==='details') {
+        if(authPassword.length<10 || !/[A-Za-z]/.test(authPassword) || !/[0-9]/.test(authPassword)) throw new Error('Use at least 10 characters, including letters and numbers.');
+        const data=await authCall('send-code',{email:authEmail});setAuthStep('verify');setAuthNotice(data.message||'A verification code has been sent to your email.');
+      } else if(authMode==='signup') {
+        const data=await authCall('signup',{name:authName,email:authEmail,phone:authPhone,password:authPassword,code:authCode});
+        window.dispatchEvent(new CustomEvent('dasmarket:buyer-authenticated',{detail:{customer:data.customer}}));
+        setAuthOpen(false);setAuthPassword('');setAuthCode('');
+        setMessages(current=>[...current,{role:'assistant',content:'Your account is ready and you are signed in. Welcome!'}]);
+      } else if(authMode==='reset' && authStep==='details') {
+        const data=await authCall('send-reset-code',{email:authEmail});setAuthStep('verify');setAuthNotice(data.message||'If an account exists, a verification email has been sent.');
+      } else {
+        await authCall('reset-password',{email:authEmail,password:authPassword,code:authCode});
+        setAuthMode('login');setAuthStep('details');setAuthPassword('');setAuthCode('');setAuthNotice('Password updated. Sign in with your new password.');
+      }
+    } catch(error:any){setAuthError(error?.message||'Could not complete that account step.');}
+    finally{setAuthBusy(false);}
+  }
+  function openAuth(mode:'login'|'signup'|'reset'='login') {
+    setAuthMode(mode);setAuthStep('details');setAuthOpen(true);setAuthError('');setAuthNotice('');setAuthCode('');setAuthPassword('');
+  }
 
   useEffect(() => {
     const onShare = (event: Event) => {
@@ -283,13 +329,20 @@ export function FloatingAssistant() {
               <small>Verification codes are sent and checked in the secure account forms, never in this chat.</small>
             </div>
           )}
-          {isJack && (
-            <div className="das-ai-account-actions">
-              <span>Already have an account?</span>
-              <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('dasmarket:assistant-signin')); }}>Sign in</button>
-              <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('dasmarket:assistant-signup')); }}>Create account</button>
-            </div>
-          )}
+          {isJack && <div className="das-ai-account-actions das-ai-account-compact"><button type="button" onClick={()=>openAuth('login')}>Sign in</button><button type="button" onClick={()=>openAuth('signup')}>Create account</button></div>}
+          {isJack && authOpen && <div className="das-ai-auth-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setAuthOpen(false);}}>
+            <form className="das-ai-auth-modal" onSubmit={submitAuth} aria-label="Buyer account access">
+              <div className="das-ai-auth-head"><strong>{authMode==='login'?'Sign in':authMode==='signup'?'Create your account':'Reset password'}</strong><button type="button" onClick={()=>setAuthOpen(false)} aria-label="Close">×</button></div>
+              {authMode==='signup'&&authStep==='details'&&<label>Full name<input required value={authName} onChange={e=>setAuthName(e.target.value)} autoComplete="name"/></label>}
+              <label>Email address<input required type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} autoComplete="email"/></label>
+              {authMode==='signup'&&authStep==='details'&&<label>Mobile number<input required value={authPhone} onChange={e=>setAuthPhone(e.target.value)} placeholder="07… or +254…" autoComplete="tel"/></label>}
+              {(authMode==='login'||(authMode==='signup'&&authStep==='details')||(authMode==='reset'&&authStep==='verify'))&&<label>{authMode==='reset'?'New password':'Password'}<input required type="password" minLength={10} maxLength={128} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} autoComplete={authMode==='login'?'current-password':'new-password'}/></label>}
+              {authStep==='verify'&&<label>6-digit email code<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={authCode} onChange={e=>setAuthCode(e.target.value.replace(/\D/g,'').slice(0,6))}/></label>}
+              {authError&&<p className="das-ai-auth-error" role="alert">{authError}</p>}{authNotice&&<p className="das-ai-auth-notice" role="status">{authNotice}</p>}
+              <button className="das-ai-auth-submit" type="submit" disabled={authBusy}>{authBusy?'Please wait…':authMode==='login'?'Sign in':authMode==='signup'?(authStep==='details'?'Send verification code':'Create account'):(authStep==='details'?'Send reset code':'Update password')}</button>
+              {authMode==='login'&&<button className="das-ai-auth-link" type="button" onClick={()=>openAuth('reset')}>Forgot password?</button>}
+              {authMode!=='login'&&<button className="das-ai-auth-link" type="button" onClick={()=>{setAuthMode('login');setAuthStep('details');setAuthNotice('');setAuthError('');}}>Back to sign in</button>}
+            </form></div>}
           {shopContact && (shopContact.whatsapp || shopContact.phone || shopContact.email) ? (
             <div className="das-ai-human-handover">
               <span>{isJack ? 'Need a person? Contact the seller:' : 'Need a person? Contact DASMARKET support:'}</span>
