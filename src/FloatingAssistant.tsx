@@ -50,6 +50,11 @@ export function FloatingAssistant() {
     const platformHost = PLATFORM_HOSTS.has(host) || host.endsWith('.vercel.app') || host.endsWith('.run.app') || host.endsWith('.googleusercontent.com') || host.endsWith('.aistudio.google.com');
     return platformHost && shopSlug ? '/' + encodeURIComponent(shopSlug) + '/checkout/delivery' : '/checkout/delivery';
   }, [shopSlug]);
+  const buyerLoginPath = useMemo(() => {
+    const host = window.location.hostname.toLowerCase();
+    const platformHost = PLATFORM_HOSTS.has(host) || host.endsWith('.vercel.app') || host.endsWith('.run.app') || host.endsWith('.googleusercontent.com') || host.endsWith('.aistudio.google.com');
+    return platformHost && shopSlug ? '/' + encodeURIComponent(shopSlug) + '/buyer-login' : '/buyer-login';
+  }, [shopSlug]);
 
   useEffect(() => {
     if (!open) return;
@@ -148,6 +153,10 @@ export function FloatingAssistant() {
                 <ShoppingBag size={15}/> Continue to secure checkout
               </a>
               <small>Review your cart and complete payment through this shop’s checkout.</small>
+              <a className="das-ai-account-link" href={buyerLoginPath} onClick={event => {
+                event.preventDefault();
+                window.dispatchEvent(new CustomEvent('dasmarket:assistant-signin'));
+              }}>Sign in to check orders or manage your account</a>
             </div>
           )}
           {error && <div className="das-ai-error" role="alert">{error}</div>}
