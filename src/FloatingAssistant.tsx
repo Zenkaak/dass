@@ -46,6 +46,8 @@ export function FloatingAssistant() {
     };
   }, []);
   const isJack = assistant === 'jack';
+  const storefrontHost = window.location.hostname.toLowerCase();
+  const showCartButton = isJack || (Boolean(shopSlug) && !PLATFORM_HOSTS.has(storefrontHost) && !storefrontHost.startsWith('adm.'));
   const name = isJack ? 'Jack' : 'DasBot';
   const greeting = isJack
     ? 'Hey! I’m Jack, your shopping assistant. Ask me about products, prices or what suits your needs.'
@@ -372,7 +374,7 @@ export function FloatingAssistant() {
           <header className="das-ai-header">
             <div className="das-ai-avatar" aria-hidden="true"><span>{isJack ? <ShoppingBag size={19}/> : <Sparkles size={19}/>}</span></div>
             <div className="das-ai-heading"><strong>{name}</strong><small>{isJack ? 'Shopping assistant' : 'DASMARKET support'} · Usually replies instantly</small></div>
-            {isJack && <button className="das-ai-cartbtn" type="button" aria-label={cartItemCount + " items in cart. Open cart"} onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("dasmarket:assistant-checkout")); }}><ShoppingCart size={18}/><span>{cartItemCount}</span></button>}
+            {showCartButton && <button className="das-ai-cartbtn" type="button" aria-label={cartItemCount + " items in cart. Open cart"} onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("dasmarket:assistant-checkout")); }}><ShoppingCart size={18}/><span>{cartItemCount}</span></button>}
             <button className="das-ai-iconbtn" type="button" aria-label="Start a new chat" onClick={resetChat}><RotateCcw size={17}/></button>
             <button className="das-ai-iconbtn" type="button" aria-label="Close chat" onClick={() => setOpen(false)}><X size={19}/></button>
           </header>
