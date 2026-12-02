@@ -8690,12 +8690,27 @@ button.sf-progress-step:hover {
   mix-blend-mode: multiply;
 }
 
-.sf-pdp .sf-pdp-stage,
+.sf-pdp .sf-pdp-stage {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 400px;
+  margin-inline: auto;
+  aspect-ratio: 1 / 1 !important;
+  height: auto;
+  max-height: none;
+  padding: 0 !important;
+  overflow: hidden;
+  background: #f7f7f7;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--sf-radius-md);
+}
+
 .sf-qv-stage {
   position: relative;
   display: block;
   width: 100%;
-  max-width: 520px;
+  max-width: 360px;
   margin-inline: auto;
   aspect-ratio: 1 / 1 !important;
   height: auto;
@@ -8757,13 +8772,24 @@ button.sf-progress-step:hover {
 }
 
 @media (max-width: 767px) {
-  .sf-pdp .sf-pdp-stage,
-  .sf-qv-stage {
-    width: 100%;
-    max-width: min(92vw, 380px);
+  .sf-pdp .sf-pdp-stage {
+    width: min(100%, 248px);
+    max-width: 248px;
     height: auto;
     aspect-ratio: 1 / 1 !important;
-    max-height: none;
+    max-height: 248px;
+    margin-inline: auto;
+    border: 1px solid var(--sf-line);
+    border-radius: var(--sf-radius-md);
+  }
+
+  .sf-qv-stage {
+    width: min(100%, 232px);
+    max-width: 232px;
+    height: auto;
+    aspect-ratio: 1 / 1 !important;
+    max-height: 232px;
+    margin-inline: auto;
     border: 1px solid var(--sf-line);
     border-radius: var(--sf-radius-md);
   }

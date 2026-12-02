@@ -159,9 +159,9 @@ export function StorefrontProductDetail({
               <StorefrontImage
                 src={images[imageIndex]}
                 alt={product.name}
-                preferredWidth={800}
-                responsiveWidths={[400, 640, 800, 1080]}
-                sizes="(max-width: 900px) 94vw, 560px"
+                preferredWidth={640}
+                responsiveWidths={[280, 420, 640, 840]}
+                sizes="(max-width: 767px) 248px, 400px"
                 eager
               />
               {images.length > 1 && (

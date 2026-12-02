@@ -104,9 +104,9 @@ export function StorefrontQuickView({
               <StorefrontImage
                 src={activeImage}
                 alt={product.name}
-                preferredWidth={640}
-                responsiveWidths={[360, 540, 720]}
-                sizes="(max-width: 767px) 92vw, 440px"
+                preferredWidth={540}
+                responsiveWidths={[240, 360, 540, 720]}
+                sizes="(max-width: 767px) 232px, 360px"
                 eager
               />
               {images.length > 1 && (

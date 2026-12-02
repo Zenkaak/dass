@@ -27,7 +27,26 @@ type TrimStyle = {
   '--sf-img-scale': string;
 };
 
-function isSameOriginReadable(url: string): boolean {
+function supportsCorsPixelRead(url: string): boolean {
+  if (!url || url === BLANK_PIXEL_SVG) return false;
+  if (url.startsWith('/') || url.startsWith('data:') || url.startsWith('blob:')) return true;
+  if (typeof window === 'undefined') return false;
+  try {
+    const parsed = new URL(url, window.location.href);
+    if (parsed.origin === window.location.origin) return true;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host.endsWith('aliexpress-media.com') ||
+      host === 'images.unsplash.com' ||
+      host === 'images.pexels.com' ||
+      host === 'cdn.shopify.com'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isSameOriginUrl(url: string): boolean {
   if (!url || url === BLANK_PIXEL_SVG) return false;
   if (url.startsWith('/') || url.startsWith('data:') || url.startsWith('blob:')) return true;
   if (typeof window === 'undefined') return false;
@@ -56,8 +75,8 @@ function detectUniformBorderTrim(img: HTMLImageElement): TrimStyle | null {
       const r = data[idx];
       const g = data[idx + 1];
       const b = data[idx + 2];
-      const isWhite = r >= 242 && g >= 242 && b >= 242;
-      const isBlack = r <= 18 && g <= 18 && b <= 18;
+      const isWhite = r >= 236 && g >= 236 && b >= 236;
+      const isBlack = r <= 22 && g <= 22 && b <= 22;
       return isWhite || isBlack;
     };
 
@@ -94,7 +113,7 @@ function detectUniformBorderTrim(img: HTMLImageElement): TrimStyle | null {
     const minContent = Math.min(contentW, contentH);
     if (minContent >= 0.9) return null;
 
-    const scale = Math.min(2.1, 1 / minContent);
+    const scale = Math.min(2.4, 1 / minContent);
     const cx = (left + right + 1) / (2 * size);
     const cy = (top + bottom + 1) / (2 * size);
     const tx = ((0.5 - cx) * 100).toFixed(2);
@@ -129,12 +148,14 @@ export function StorefrontImage({
     () => Boolean(eager) || typeof IntersectionObserver === 'undefined',
   );
   const [loaded, setLoaded] = useState(false);
+  const [disableCors, setDisableCors] = useState(false);
   const [useRawFallback, setUseRawFallback] = useState(false);
   const [failed, setFailed] = useState(false);
   const [trimStyle, setTrimStyle] = useState<TrimStyle | null>(null);
 
   useEffect(() => {
     setFailed(false);
+    setDisableCors(false);
     setUseRawFallback(false);
     setLoaded(false);
     setTrimStyle(null);
@@ -183,17 +204,20 @@ export function StorefrontImage({
       ? buildProductImageSrcSet(rawSrc, responsiveWidths)
       : undefined;
 
+  const canReadPixels = !failed && !disableCors && supportsCorsPixelRead(activeUrl);
+  const crossOriginAttr = canReadPixels && !isSameOriginUrl(activeUrl) ? 'anonymous' : undefined;
+
   useLayoutEffect(() => {
     const el = imgRef.current;
     if (!el || !inView) return;
     if (el.complete && el.naturalWidth > 0 && activeUrl !== BLANK_PIXEL_SVG) {
       setLoaded(true);
-      if (isSameOriginReadable(activeUrl) && !failed) {
+      if (canReadPixels) {
         const nextTrim = detectUniformBorderTrim(el);
         if (nextTrim) setTrimStyle(nextTrim);
       }
     }
-  }, [activeUrl, inView, failed]);
+  }, [activeUrl, inView, canReadPixels]);
 
   const stateClass = !inView ? 'is-pending' : loaded || failed || !rawSrc ? 'is-loaded' : 'is-loading';
 
@@ -205,6 +229,7 @@ export function StorefrontImage({
       src={activeUrl}
       srcSet={activeSrcSet}
       sizes={activeSrcSet ? sizes : undefined}
+      crossOrigin={crossOriginAttr}
       alt={alt}
       width={width}
       height={height}
@@ -214,7 +239,7 @@ export function StorefrontImage({
       onLoad={(e) => {
         if (inView) {
           setLoaded(true);
-          if (isSameOriginReadable(activeUrl) && !failed) {
+          if (canReadPixels) {
             const nextTrim = detectUniformBorderTrim(e.currentTarget);
             if (nextTrim) setTrimStyle(nextTrim);
           }
@@ -222,6 +247,10 @@ export function StorefrontImage({
       }}
       onError={() => {
         if (!inView || !rawSrc) return;
+        if (crossOriginAttr && !disableCors) {
+          setDisableCors(true);
+          return;
+        }
         if (!useRawFallback && optimizedUrl && optimizedUrl !== rawSrc) {
           setUseRawFallback(true);
           return;
