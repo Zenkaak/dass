@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw } from 'lucide-react';
+import { MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw } from 'lucide-react';
 import './floating-assistant.css';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
