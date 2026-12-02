@@ -42,6 +42,12 @@ export function FloatingAssistant() {
   const [error, setError] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: greeting }]);
   const [language, setLanguage] = useState('auto');
+  const persistenceKey = useMemo(() => 'das-ai-save-' + assistant + '-' + (shopSlug || 'platform'), [assistant, shopSlug]);
+  const [saveConversation, setSaveConversation] = useState(() => {
+    try { return localStorage.getItem('das-ai-save-' + assistant + '-' + (shopSlug || 'platform')) === 'yes'; } catch { return false; }
+  });
+  const [conversationId, setConversationId] = useState('');
+  const [loadingSavedChat, setLoadingSavedChat] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
@@ -88,6 +94,37 @@ export function FloatingAssistant() {
     };
   }, []);
   useEffect(() => {
+    try { localStorage.setItem(persistenceKey, saveConversation ? 'yes' : 'no'); } catch {}
+    if (!saveConversation) return;
+    let cancelled = false;
+    setLoadingSavedChat(true);
+    fetch('/api/ai', {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'conversation-load', assistant, shopSlug: isJack ? shopSlug : undefined }),
+    }).then(async response => {
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Sign in to load saved chats.');
+      if (cancelled) return;
+      const saved = Array.isArray(data.messages) ? data.messages.filter((item: any) => (item?.role === 'user' || item?.role === 'assistant') && typeof item?.content === 'string').slice(-40) : [];
+      setConversationId(String(data.conversationId || ''));
+      setMessages(saved.length ? [{ role: 'assistant', content: greeting }, ...saved] : [{ role: 'assistant', content: greeting }]);
+      setError('');
+    }).catch(error => { if (!cancelled) setError(error?.message || 'Saved chat could not be loaded.'); })
+      .finally(() => { if (!cancelled) setLoadingSavedChat(false); });
+    return () => { cancelled = true; };
+  }, [saveConversation, persistenceKey, assistant, isJack, shopSlug, greeting]);
+  async function clearSavedConversation() {
+    try {
+      const response = await fetch('/api/ai', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'conversation-clear', assistant, shopSlug: isJack ? shopSlug : undefined }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Saved chat could not be cleared.');
+      setConversationId('');
+      resetChat();
+      setError('Saved conversation cleared from your account.');
+    } catch (error: any) { setError(error?.message || 'Saved chat could not be cleared.'); }
+  }
+
+  useEffect(() => {
     if (!open) return;
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
     inputRef.current?.focus();
@@ -112,7 +149,7 @@ export function FloatingAssistant() {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ assistant, shopSlug: isJack ? shopSlug : undefined, language, messages: next.slice(-12) }),
+        body: JSON.stringify({ assistant, shopSlug: isJack ? shopSlug : undefined, language, messages: next.slice(-12), persistConversation: saveConversation, conversationId }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.reply) throw new Error(data.error || 'I couldn’t respond just now. Please try again.');
@@ -136,6 +173,7 @@ export function FloatingAssistant() {
           }
         } catch { /* Product text and price remain available if image lookup is unavailable. */ }
       }
+      if (data.conversationId) setConversationId(String(data.conversationId));
       setMessages(current => [...current, { role: 'assistant', content: String(data.reply), products }]);
     } catch (e: any) {
       setError(e?.message || 'Connection problem. Please try again.');
@@ -162,6 +200,11 @@ export function FloatingAssistant() {
             <button className="das-ai-iconbtn" type="button" aria-label="Start a new chat" onClick={resetChat}><RotateCcw size={17}/></button>
             <button className="das-ai-iconbtn" type="button" aria-label="Close chat" onClick={() => setOpen(false)}><X size={19}/></button>
           </header>
+          <div className="das-ai-save-row">
+            <label><input type="checkbox" checked={saveConversation} onChange={e => setSaveConversation(e.target.checked)}/> Save chat to my account</label>
+            {saveConversation && <button type="button" onClick={clearSavedConversation} disabled={loadingSavedChat}>Clear saved chat</button>}
+            {loadingSavedChat && <small>Loading saved chat…</small>}
+          </div>
           <div className="das-ai-language">
             <span>Reply language</span>
             <select value={language} onChange={e => setLanguage(e.target.value)} aria-label="Reply language">
