@@ -9,6 +9,22 @@ const tokenFrom = (req: any) => {
   try { return raw ? decodeURIComponent(raw.slice('das_session='.length)) : ''; } catch { return ''; }
 };
 const safeText = (value: unknown, max = 2000) => String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max);
+function containsCredential(value: unknown) {
+  const input = String(value ?? '');
+  return /\b\d{6}\b/.test(input)
+    || /\b(?:otp|verification\s+code|one[- ]time\s+code|reset\s+code|pin)\b.{0,18}\b\d{4,8}\b/i.test(input)
+    || /\b(?:password|passcode)\s*(?:is|:|=)\s*\S{4,}/i.test(input)
+    || /\bsk-[A-Za-z0-9_-]{12,}\b/.test(input)
+    || /\b(?:api\s+key|secret\s+key)\b\s*(?:is|:|=)\s*\S{8,}/i.test(input);
+}
+function redactCredentials(value: string) {
+  return value
+    .replace(/\b(?:otp|verification\s+code|one[- ]time\s+code|reset\s+code|pin)\b.{0,18}\b\d{4,8}\b/gi, '[secure code redacted]')
+    .replace(/\b\d{6}\b/g, '[secure code redacted]')
+    .replace(/\b(?:password|passcode)\s*(?:is|:|=)\s*\S{4,}/gi, '[password redacted]')
+    .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, '[secret redacted]')
+    .replace(/\b(?:api\s+key|secret\s+key)\b\s*(?:is|:|=)\s*\S{8,}/gi, '[secret redacted]');
+}
 const rateBuckets = new Map<string, { count: number; reset: number }>();
 function allowRate(key: string) {
   const now = Date.now();
@@ -21,7 +37,7 @@ function messagesFrom(value: unknown) {
   if (!Array.isArray(value)) return [];
   return value.slice(-12).map((item: any) => ({
     role: item?.role === 'assistant' ? 'assistant' : 'user',
-    content: safeText(item?.content, 1800),
+    content: redactCredentials(safeText(item?.content, 1800)),
   })).filter((item: any) => item.content);
 }
 function languageInstruction(language: string) {
@@ -131,6 +147,9 @@ export default async function handler(req: any, res: any) {
   const body = req.body || {};
   const assistant = String(body.assistant || '').toLowerCase();
   if (!['jack', 'dasbot', 'seller'].includes(assistant)) return send(res, 400, { error: 'Choose a valid assistant.' });
+  const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+  const lastRawMessage = rawMessages.length ? rawMessages[rawMessages.length - 1]?.content : '';
+  if (containsCredential(lastRawMessage)) return send(res, 400, { error: 'For your security, never send passwords, OTPs, PINs or API keys in chat. Use the secure sign-in or verification form instead.' });
   const history = messagesFrom(body.messages);
   if (!history.length || history[history.length - 1].role !== 'user') return send(res, 400, { error: 'Send a message to continue.' });
   if (history.reduce((n: number, item: any) => n + item.content.length, 0) > 12_000) return send(res, 413, { error: 'This conversation is too long. Start a new chat.' });
