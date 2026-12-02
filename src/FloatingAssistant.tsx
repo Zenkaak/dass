@@ -69,6 +69,7 @@ export function FloatingAssistant() {
   });
   const [conversationId, setConversationId] = useState('');
   const [loadingSavedChat, setLoadingSavedChat] = useState(false);
+  const [confirmingActionToken, setConfirmingActionToken] = useState('');
 
   useEffect(() => {
     const onShare = (event: Event) => {
@@ -175,6 +176,7 @@ export function FloatingAssistant() {
         } catch { /* Product text and price remain available if image lookup is unavailable. */ }
       }
       if (data.conversationId) setConversationId(String(data.conversationId));
+      if (data.persistenceWarning) setError(String(data.persistenceWarning));
       setMessages(current => [...current, { role: 'assistant', content: String(data.reply), products, pendingAction: data.pendingAction || undefined }]);
     } catch (e: any) {
       setError(e?.message || 'Connection problem. Please try again.');
@@ -186,6 +188,8 @@ export function FloatingAssistant() {
   }
 
   async function confirmSellerAction(token: string, messageIndex: number) {
+    if (confirmingActionToken) return;
+    setConfirmingActionToken(token);
     try {
       const response = await fetch('/api/ai', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
@@ -197,6 +201,8 @@ export function FloatingAssistant() {
       setError('');
     } catch (error: any) {
       setError(error?.message || 'The change could not be confirmed.');
+    } finally {
+      setConfirmingActionToken('');
     }
   }
 
@@ -240,7 +246,7 @@ export function FloatingAssistant() {
                       <div><small>Current</small><b>{message.pendingAction.actionType === 'set_stock' ? (message.pendingAction.currentValue == null ? 'Untracked' : message.pendingAction.currentValue) : 'KES ' + Number(message.pendingAction.currentValue || 0).toLocaleString('en-KE')}</b></div>
                       <div><small>Proposed</small><b>{message.pendingAction.actionType === 'set_stock' ? message.pendingAction.nextValue : 'KES ' + Number(message.pendingAction.nextValue).toLocaleString('en-KE')}</b></div>
                       <small>Nothing changes until you confirm. This preview expires in {message.pendingAction.expiresInMinutes} minutes.</small>
-                      <button type="button" onClick={() => void confirmSellerAction(message.pendingAction!.token, index)}>Confirm change</button>
+                      <button type="button" disabled={confirmingActionToken === message.pendingAction.token || Boolean(confirmingActionToken)} onClick={() => void confirmSellerAction(message.pendingAction!.token, index)}>{confirmingActionToken === message.pendingAction.token ? 'Confirming…' : 'Confirm change'}</button>
                       <button type="button" className="das-ai-action-cancel" onClick={() => setMessages(current => current.map((item, i) => i === index ? { ...item, pendingAction: undefined } : item))}>Cancel</button>
                     </div>
                   ) : null}
