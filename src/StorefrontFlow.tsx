@@ -659,6 +659,14 @@ export function StorefrontFlow({
   const [profileAddress, setProfileAddress] = useState(initialCustomerAddress);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileMessage, setProfileMessage] = useState('');
+  const [addrMethod, setAddrMethod] = useState<DeliveryMethod>(() => (initialDraft.deliveryMethod === 'home' ? 'home' : 'pickup'));
+  const [addrCounty, setAddrCounty] = useState(() => initialDraft.deliveryCounty || '');
+  const [addrSubCounty, setAddrSubCounty] = useState(() => initialDraft.deliverySubCounty || '');
+  const [addrEstate, setAddrEstate] = useState(() => initialDraft.deliveryEstate || '');
+  const [addrAddress, setAddrAddress] = useState(() => initialDraft.deliveryAddress || initialCustomerAddress || '');
+  const [addrDirections, setAddrDirections] = useState(() => initialDraft.deliveryDirections || '');
+  const [addrPickupStation, setAddrPickupStation] = useState(() => initialDraft.pickupStation || '');
+  const [addrError, setAddrError] = useState('');
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(() =>
     initialDraft.paymentMethod === 'card' || initialDraft.paymentMethod === 'delivery' || initialDraft.paymentMethod === 'mpesa'
@@ -746,7 +754,8 @@ export function StorefrontFlow({
   });
   const paystackCartClearedRef = useRef<string>('');
   const paystackVerifiedRef = useRef<string>('');
-  const [showMpesaSwitchRetry, setShowMpesaSwitchRetry] = useState(false);
+  const [retryMethodChoice, setRetryMethodChoice] = useState<PaymentMethod | null>(null);
+  const [retryCustomerEmail, setRetryCustomerEmail] = useState(initialCustomerEmail || '');
   const [newsletterEnabled, setNewsletterEnabled] = useState(false);
   const [isShopFollowed, setIsShopFollowed] = useState(false);
   const [buyerFeatureMessage, setBuyerFeatureMessage] = useState('');
@@ -880,6 +889,13 @@ export function StorefrontFlow({
         setDeliveryAddress((current) => current || p.deliveryAddress || initialCustomerAddress);
         setDeliveryDirections((current) => current || p.deliveryDirections || '');
         setPickupStation((current) => current || p.pickupStation || '');
+        setAddrMethod((current) => (addrCounty || addrAddress || addrPickupStation ? current : p.deliveryMethod === 'home' ? 'home' : 'pickup'));
+        setAddrCounty((current) => current || p.deliveryCounty || '');
+        setAddrSubCounty((current) => current || p.deliverySubCounty || '');
+        setAddrEstate((current) => current || p.deliveryEstate || '');
+        setAddrAddress((current) => current || p.deliveryAddress || initialCustomerAddress || '');
+        setAddrDirections((current) => current || p.deliveryDirections || '');
+        setAddrPickupStation((current) => current || p.pickupStation || '');
       })
       .catch((error) => {
         // Saved delivery preferences are optional. A stale or unavailable buyer
@@ -1126,10 +1142,12 @@ export function StorefrontFlow({
   useEffect(() => {
     if (activeOrder?.orderId) {
       setRetryPaymentPhone(activeOrder.customerPhone || initialCustomerPhone);
-      setShowMpesaSwitchRetry(false);
+      setRetryCustomerEmail(activeOrder.customerEmail || initialCustomerEmail || '');
+      setRetryMethodChoice(null);
       setRetryMessage('');
+      setCardFallbackUrl(null);
     }
-  }, [activeOrder?.orderId, initialCustomerPhone]);
+  }, [activeOrder?.orderId, initialCustomerPhone, initialCustomerEmail]);
 
   useEffect(() => {
     if (view !== 'checkout/processing' || !activeOrder?.orderId) return;
@@ -1356,9 +1374,16 @@ export function StorefrontFlow({
     }
   }
 
+  const isValidEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
+
   async function retryActiveOrderWithCard(options?: { forceRedirect?: boolean }) {
     if (!activeOrder?.orderId || retryingOrder) return;
     const targetOrderId = activeOrder.orderId;
+    const emailToUse = (retryCustomerEmail || activeOrder.customerEmail || customerEmail || '').trim();
+    if (!isValidEmail(emailToUse)) {
+      setRetryMessage('Enter a valid email address for your Paystack card receipt.');
+      return;
+    }
     setRetryingOrder(true);
     setRetryMessage('');
     setCardFallbackUrl(null);
@@ -1369,13 +1394,18 @@ export function StorefrontFlow({
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug, orderId: targetOrderId, paymentMethod: 'card' }),
+        body: JSON.stringify({ slug, orderId: targetOrderId, paymentMethod: 'card', customerEmail: emailToUse }),
       });
       const d = await r.json().catch(() => ({}));
       if (r.status === 401) {
         throw Error('Your buyer session expired (401 Unauthorized). Please sign in again to retry card payment.');
       }
       if (!r.ok) throw Error(d.error || 'Could not start card payment.');
+      setOrders((current) =>
+        current.map((order) =>
+          order.orderId === targetOrderId ? { ...order, paymentMethod: 'card', customerEmail: emailToUse } : order,
+        ),
+      );
       const hostedUrl = safeHttpsUrl(d.authorizationUrl);
       if ((options?.forceRedirect || shouldUsePaystackRedirectCheckout()) && hostedUrl) {
         redirectingToPaystack = true;
@@ -1399,10 +1429,17 @@ export function StorefrontFlow({
             window.clearTimeout(loadGuard);
             setRetryingOrder(false);
             setCardFallbackUrl(null);
+            setRetryMethodChoice(null);
             setOrders((current) =>
               current.map((order) =>
                 order.orderId === targetOrderId
-                  ? { ...order, paymentMethod: 'card', paymentStatus: 'pending', paymentFailureReason: null }
+                  ? {
+                      ...order,
+                      paymentMethod: 'card',
+                      customerEmail: emailToUse,
+                      paymentStatus: 'pending',
+                      paymentFailureReason: null,
+                    }
                   : order,
               ),
             );
@@ -1481,6 +1518,44 @@ export function StorefrontFlow({
     }
   }
 
+  async function retryActiveOrderWithCash(options?: { navigateToComplete?: boolean }) {
+    if (!activeOrder?.orderId || retryingOrder) return;
+    const targetOrderId = activeOrder.orderId;
+    setRetryingOrder(true);
+    setRetryMessage('');
+    setCardFallbackUrl(null);
+    try {
+      const r = await fetch('/api/payments?action=customer-payment-retry', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, orderId: targetOrderId, paymentMethod: 'delivery' }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 401) {
+        throw Error('Your buyer session expired (401 Unauthorized). Please sign in again to switch payment method.');
+      }
+      if (!r.ok) throw Error(d.error || 'Could not switch payment method.');
+      setOrders((current) =>
+        current.map((order) =>
+          order.orderId === targetOrderId
+            ? { ...order, paymentMethod: 'delivery', paymentStatus: 'cash_due', paymentFailureReason: null }
+            : order,
+        ),
+      );
+      setRetryMethodChoice(null);
+      setRetryMessage(d.message || 'Switched to pay on delivery.');
+      if (options?.navigateToComplete) {
+        onOrderCreated?.(activeOrder.chatToken || '', activeOrder.orderNumber);
+        onNavigate('checkout/complete');
+      }
+    } catch (e: any) {
+      setRetryMessage(e.message || 'Could not switch payment method.');
+    } finally {
+      setRetryingOrder(false);
+    }
+  }
+
   async function retryActiveOrderPayment() {
     if (!activeOrder?.orderId || retryingOrder) return;
     const cleaned = retryPaymentPhone.trim().replace(/[\s().-]/g, '');
@@ -1490,6 +1565,7 @@ export function StorefrontFlow({
     }
     setRetryingOrder(true);
     setRetryMessage('');
+    setCardFallbackUrl(null);
     try {
       const r = await fetch('/api/payments?action=customer-payment-retry', {
         method: 'POST',
@@ -1509,6 +1585,7 @@ export function StorefrontFlow({
             : order,
         ),
       );
+      setRetryMethodChoice(null);
       setManualPollTick((tick) => tick + 1);
       setRetryMessage('M-PESA prompt sent. Enter your PIN to complete payment.');
     } catch (e: any) {
@@ -1840,10 +1917,222 @@ export function StorefrontFlow({
 
   function openOrder(order: BuyerOrder, next: string) {
     setActiveOrderNumber(order.orderNumber);
+    setRetryMethodChoice(null);
+    setRetryMessage('');
+    setCardFallbackUrl(null);
+    setRetryPaymentPhone(order.customerPhone || initialCustomerPhone);
+    setRetryCustomerEmail(order.customerEmail || initialCustomerEmail || '');
     if (next === 'inbox' || next === 'order-tracking') {
       onOpenChat?.(order.chatToken || '', order.orderNumber, order.orderId);
     }
     onNavigate(next);
+  }
+
+  function renderRetryPaymentSwitcher(order: BuyerOrder, mode: 'processing' | 'detail', paymentState: string) {
+    const defaultMethod: PaymentMethod = order.paymentMethod === 'card' ? 'card' : 'mpesa';
+    const selectedMethod: PaymentMethod = retryMethodChoice || defaultMethod;
+    const cashEnabledForOrder = order.deliveryMethod === 'pickup' ? shopCashOnPickupEnabled : shopCashOnDeliveryEnabled;
+    const currentEmail = (retryCustomerEmail || order.customerEmail || customerEmail || '').trim();
+    const isPendingRetry = paymentState === 'pending';
+
+    const chooseMethod = (next: PaymentMethod) => {
+      setRetryMessage('');
+      setCardFallbackUrl(null);
+      setRetryMethodChoice(next);
+    };
+
+    return (
+      <>
+        <div className="sf-panel sf-panel-compact sf-pay-group-card" role="radiogroup" aria-label="Switch payment method">
+          <div className={`sf-pay-item ${selectedMethod === 'mpesa' ? 'is-selected' : ''}`}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={selectedMethod === 'mpesa'}
+              className="sf-pay-item-trigger"
+              onClick={() => chooseMethod('mpesa')}
+            >
+              <span className="sf-pay-radio" aria-hidden="true">
+                {selectedMethod === 'mpesa' ? <span className="sf-pay-radio-dot" /> : null}
+              </span>
+              <span className="sf-pay-item-copy">
+                <span className="sf-pay-item-top">
+                  <strong>Pay with M-PESA</strong>
+                  <MpesaProviderIcon compact />
+                </span>
+                <span className="sf-pay-item-sub">
+                  {order.paymentMethod === 'mpesa'
+                    ? 'Confirm your M-PESA number to resend the STK prompt.'
+                    : 'Switch this order to M-PESA STK push.'}
+                </span>
+              </span>
+            </button>
+            {selectedMethod === 'mpesa' && (
+              <div className="sf-pay-item-expand">
+                <label className="sf-field">
+                  M-PESA phone number
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="07XX XXX XXX or 2547XXXXXXXX"
+                    value={retryPaymentPhone}
+                    onChange={(event) => setRetryPaymentPhone(event.target.value)}
+                    maxLength={16}
+                  />
+                </label>
+                <div className="sf-poll-actions">
+                  <button
+                    type="button"
+                    className="sf-btn sf-btn-accent"
+                    disabled={retryingOrder}
+                    onClick={() => void retryActiveOrderPayment()}
+                  >
+                    <Phone size={16} />
+                    <span>
+                      {retryingOrder
+                        ? 'Sending prompt…'
+                        : isPendingRetry
+                        ? 'Check payment / resend prompt'
+                        : order.paymentMethod === 'mpesa'
+                        ? 'Resend M-PESA prompt'
+                        : 'Pay with M-PESA'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className={`sf-pay-item ${selectedMethod === 'card' ? 'is-selected' : ''}`}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={selectedMethod === 'card'}
+              className="sf-pay-item-trigger"
+              onClick={() => chooseMethod('card')}
+            >
+              <span className="sf-pay-radio" aria-hidden="true">
+                {selectedMethod === 'card' ? <span className="sf-pay-radio-dot" /> : null}
+              </span>
+              <span className="sf-pay-item-copy">
+                <span className="sf-pay-item-top">
+                  <strong>Pay with Bank Card</strong>
+                  <CardProviderIcon compact />
+                </span>
+                <span className="sf-pay-item-sub">
+                  {order.paymentMethod === 'card'
+                    ? 'Open Paystack card checkout to complete payment.'
+                    : 'Switch this order to Visa, Mastercard or Paystack.'}
+                </span>
+              </span>
+            </button>
+            {selectedMethod === 'card' && (
+              <div className="sf-pay-item-expand">
+                {!isValidEmail(currentEmail) && (
+                  <label className="sf-field">
+                    Email address for card receipt
+                    <input
+                      type="email"
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      value={retryCustomerEmail}
+                      onChange={(event) => setRetryCustomerEmail(event.target.value)}
+                      maxLength={254}
+                    />
+                  </label>
+                )}
+                <div className="sf-poll-actions">
+                  <button
+                    type="button"
+                    className="sf-btn sf-btn-accent"
+                    disabled={retryingOrder}
+                    onClick={() => void retryActiveOrderWithCard()}
+                  >
+                    <CreditCard size={16} />
+                    <span>
+                      {retryingOrder
+                        ? 'Loading card fields…'
+                        : isPendingRetry
+                        ? 'Enter card details / check payment'
+                        : order.paymentMethod === 'card'
+                        ? 'Retry card payment'
+                        : 'Pay with Bank Card'}
+                    </span>
+                  </button>
+                  {!cardFallbackUrl && !shouldUsePaystackRedirectCheckout() && (
+                    <button
+                      type="button"
+                      className="sf-btn sf-btn-secondary"
+                      disabled={retryingOrder}
+                      onClick={() => void retryActiveOrderWithCard({ forceRedirect: true })}
+                    >
+                      Pay on Paystack hosted page <ArrowRight size={15} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {cashEnabledForOrder && (
+            <div className={`sf-pay-item ${selectedMethod === 'delivery' ? 'is-selected' : ''}`}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selectedMethod === 'delivery'}
+                className="sf-pay-item-trigger"
+                onClick={() => chooseMethod('delivery')}
+              >
+                <span className="sf-pay-radio" aria-hidden="true">
+                  {selectedMethod === 'delivery' ? <span className="sf-pay-radio-dot" /> : null}
+                </span>
+                <span className="sf-pay-item-copy">
+                  <span className="sf-pay-item-top">
+                    <strong>{order.deliveryMethod === 'pickup' ? 'Pay on pickup' : 'Pay on delivery'}</strong>
+                    <CashProviderIcon compact />
+                  </span>
+                  <span className="sf-pay-item-sub">
+                    {order.deliveryMethod === 'pickup'
+                      ? 'Switch to paying cash when collecting your confirmed order.'
+                      : 'Switch to paying cash when your confirmed order is delivered.'}
+                  </span>
+                </span>
+              </button>
+              {selectedMethod === 'delivery' && (
+                <div className="sf-pay-item-expand">
+                  <div className="sf-poll-actions">
+                    <button
+                      type="button"
+                      className="sf-btn sf-btn-accent"
+                      disabled={retryingOrder}
+                      onClick={() => void retryActiveOrderWithCash({ navigateToComplete: mode === 'processing' })}
+                    >
+                      {retryingOrder
+                        ? 'Updating order…'
+                        : order.deliveryMethod === 'pickup'
+                        ? 'Switch to pay on pickup'
+                        : 'Switch to pay on delivery'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {retryMessage && (
+          <p className="sf-alert" role="status" style={{ margin: 0 }}>
+            {retryMessage}
+          </p>
+        )}
+        {cardFallbackUrl && (
+          <a className="sf-btn sf-btn-secondary" href={cardFallbackUrl} rel="noopener noreferrer">
+            Open Paystack card page <ArrowRight size={15} />
+          </a>
+        )}
+      </>
+    );
   }
 
   function renderSummary() {
@@ -2637,7 +2926,6 @@ export function StorefrontFlow({
   function renderCheckoutPayment() {
     const activeMpesaPhone = (paymentPhone || customerPhone || '').trim();
     const isValidKenyanPhone = (val: string) => /^\+?254[17]\d{8}$|^0[17]\d{8}$/.test(val.replace(/[\s().-]/g, ''));
-    const isValidEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
     const itemCount = lines.reduce((count, line) => count + line.quantity, 0);
 
     const chooseMpesa = () => {
@@ -3593,65 +3881,17 @@ export function StorefrontFlow({
           {paymentTerminal ? (
             <article className="sf-panel sf-poll-retry-card">
               <div className="sf-poll-retry-head">
-                <strong>Try payment again</strong>
-                <span>{isCardOrder ? 'Re-open secure Paystack card checkout.' : 'Confirm your M-PESA number and resend the STK prompt.'}</span>
+                <strong>Switch payment method or try again</strong>
+                <span>Retry with the same method or choose another payment option for this order.</span>
               </div>
-              {!isCardOrder && (
-                <label className="sf-field">
-                  M-PESA phone number
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    placeholder="07XX XXX XXX or 2547XXXXXXXX"
-                    value={retryPaymentPhone}
-                    onChange={(event) => setRetryPaymentPhone(event.target.value)}
-                    maxLength={16}
-                  />
-                </label>
-              )}
-              {retryMessage && (
-                <p className="sf-alert" role="status">
-                  {retryMessage}
-                </p>
-              )}
-              {cardFallbackUrl && (
-                <a className="sf-btn sf-btn-secondary" href={cardFallbackUrl} rel="noopener noreferrer">
-                  Open Paystack card page <ArrowRight size={15} />
-                </a>
-              )}
+              {renderRetryPaymentSwitcher(activeOrder, 'processing', paymentState)}
               <div className="sf-poll-actions">
-                <button
-                  type="button"
-                  className="sf-btn sf-btn-accent"
-                  disabled={retryingOrder}
-                  onClick={() => (isCardOrder ? void retryActiveOrderWithCard() : void retryActiveOrderPayment())}
-                >
-                  {isCardOrder ? <CreditCard size={16} /> : <Phone size={16} />}
-                  <span>
-                    {retryingOrder
-                      ? 'Sending request…'
-                      : isCardOrder
-                      ? 'Retry card payment'
-                      : 'Resend M-PESA prompt'}
-                  </span>
-                </button>
-                {isCardOrder && !cardFallbackUrl && !shouldUsePaystackRedirectCheckout() && (
-                  <button
-                    type="button"
-                    className="sf-btn sf-btn-secondary"
-                    disabled={retryingOrder}
-                    onClick={() => void retryActiveOrderWithCard({ forceRedirect: true })}
-                  >
-                    Pay on Paystack hosted page <ArrowRight size={15} />
-                  </button>
-                )}
                 <button
                   type="button"
                   className="sf-btn sf-btn-secondary"
                   onClick={() => openOrder(activeOrder, 'order-detail')}
                 >
-                  View order &amp; switch method
+                  View order details
                 </button>
               </div>
             </article>
@@ -4080,6 +4320,16 @@ export function StorefrontFlow({
                         >
                           Shop again <ArrowRight size={15} />
                         </button>
+                      ) : ['failed', 'cancelled'].includes(status.payment) &&
+                        !['cancelled', 'returned', 'refunded'].includes(status.order) &&
+                        !['cancelled', 'returned'].includes(status.delivery) ? (
+                        <button
+                          type="button"
+                          className="sf-btn sf-btn-accent"
+                          onClick={() => openOrder(order, 'order-detail')}
+                        >
+                          Retry / switch payment <ArrowRight size={15} />
+                        </button>
                       ) : (
                         <button
                           type="button"
@@ -4507,107 +4757,15 @@ export function StorefrontFlow({
                           ? 'Payment is awaiting confirmation'
                           : cancelled
                           ? 'Payment was cancelled'
-                          : 'Finish paying for this order'}
+                          : 'Switch payment method or finish paying'}
                       </strong>
                       <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--sf-muted)' }}>
-                        {activeOrder.paymentMethod === 'card'
-                          ? paymentState === 'pending'
-                            ? 'Open the secure card fields right here to finish payment, or check if your transaction already cleared.'
-                            : 'No card payment was collected. Open the secure card fields here when ready.'
-                          : paymentState === 'pending'
-                          ? 'Check the previous M-PESA request first. Do not send another prompt while Safaricom is still processing it.'
-                          : 'No payment was collected. You can request a fresh M-PESA prompt when ready.'}
+                        {paymentState === 'pending'
+                          ? 'Check your pending request below, or switch to another payment option once the previous attempt clears.'
+                          : 'No payment was collected. Retry with the same method or choose a different payment method below.'}
                       </p>
                     </div>
-                    {activeOrder.paymentMethod === 'card' && !showMpesaSwitchRetry ? (
-                      <>
-                        <button
-                          type="button"
-                          className="sf-btn sf-btn-accent"
-                          onClick={() => void retryActiveOrderWithCard()}
-                          disabled={retryingOrder}
-                        >
-                          {retryingOrder
-                            ? 'Loading card fields…'
-                            : paymentState === 'pending'
-                            ? 'Enter card details / check payment'
-                            : 'Enter card details'}
-                        </button>
-                        {!cardFallbackUrl && !shouldUsePaystackRedirectCheckout() && (
-                          <button
-                            type="button"
-                            className="sf-btn sf-btn-secondary"
-                            onClick={() => void retryActiveOrderWithCard({ forceRedirect: true })}
-                            disabled={retryingOrder}
-                          >
-                            Pay on Paystack hosted page <ArrowRight size={15} />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="sf-btn sf-btn-ghost"
-                          style={{ fontSize: 12.5 }}
-                          onClick={() => {
-                            setRetryMessage('');
-                            setCardFallbackUrl(null);
-                            setShowMpesaSwitchRetry(true);
-                          }}
-                        >
-                          Pay with M-PESA instead
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <label className="sf-field">
-                          M-PESA number
-                          <input
-                            type="tel"
-                            inputMode="tel"
-                            autoComplete="tel"
-                            value={retryPaymentPhone}
-                            onChange={(e) => setRetryPaymentPhone(e.target.value)}
-                            placeholder="07XX XXX XXX or 2547XXXXXXXX"
-                            maxLength={16}
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          className="sf-btn sf-btn-accent"
-                          onClick={retryActiveOrderPayment}
-                          disabled={retryingOrder}
-                        >
-                          {retryingOrder
-                            ? 'Checking M-PESA…'
-                            : paymentState === 'pending'
-                            ? 'Check payment / retry if failed'
-                            : 'Retry M-PESA payment'}
-                        </button>
-                        {activeOrder.paymentMethod === 'card' && (
-                          <button
-                            type="button"
-                            className="sf-btn sf-btn-ghost"
-                            style={{ fontSize: 12.5 }}
-                            onClick={() => {
-                              setRetryMessage('');
-                              setCardFallbackUrl(null);
-                              setShowMpesaSwitchRetry(false);
-                            }}
-                          >
-                            Back to card payment
-                          </button>
-                        )}
-                      </>
-                    )}
-                    {retryMessage && (
-                      <small className="sf-alert" role="status">
-                        {retryMessage}
-                      </small>
-                    )}
-                    {cardFallbackUrl && activeOrder.paymentMethod === 'card' && (
-                      <a className="sf-btn sf-btn-secondary" href={cardFallbackUrl} rel="noopener noreferrer">
-                        Open Paystack card page <ArrowRight size={15} />
-                      </a>
-                    )}
+                    {renderRetryPaymentSwitcher(activeOrder, 'detail', paymentState)}
                   </div>
                 )}
               </section>
@@ -4933,27 +5091,88 @@ export function StorefrontFlow({
   async function saveAddress(e: any) {
     e.preventDefault();
     if (profileSaving) return;
-    setProfileSaving(true);
     setProfileMessage('');
+    setAddrError('');
+
+    const cleanCounty = addrCounty.trim();
+    const cleanSubCounty = addrSubCounty.trim();
+    const cleanEstate = addrEstate.trim();
+    const cleanAddress = addrAddress.trim();
+    const cleanDirections = addrDirections.trim();
+    const cleanPickup = addrPickupStation.trim();
+
+    if (!cleanCounty) {
+      setAddrError('Select your county.');
+      return;
+    }
+    if (addrMethod === 'home') {
+      if (!cleanSubCounty || !cleanEstate || !cleanAddress) {
+        setAddrError('Complete your sub-county, estate/area, and street, building, house or P.O. Box.');
+        return;
+      }
+    } else if (!cleanPickup) {
+      setAddrError('Enter your preferred pickup station or collection point.');
+      return;
+    }
+
+    const summaryAddress = (
+      addrMethod === 'pickup'
+        ? [cleanPickup, cleanEstate, cleanSubCounty, cleanCounty, cleanAddress].filter(Boolean).join(', ')
+        : [cleanAddress, cleanEstate, cleanSubCounty, cleanCounty].filter(Boolean).join(', ')
+    ).slice(0, 300);
+
+    setProfileSaving(true);
     try {
-      const r = await fetch('/api/buyer-auth?action=update-profile&slug=' + encodeURIComponent(slug), {
+      const prefRes = await fetch('/api/buyer?action=buyer-delivery-preference&slug=' + encodeURIComponent(slug), {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           slug,
-          name: profileName,
-          email: profileEmail,
-          alternativePhone: profilePhoneAlt,
-          address: profileAddress,
+          deliveryMethod: addrMethod,
+          deliveryCounty: cleanCounty,
+          deliverySubCounty: cleanSubCounty,
+          deliveryEstate: cleanEstate,
+          deliveryAddress: cleanAddress,
+          deliveryDirections: cleanDirections,
+          pickupStation: cleanPickup,
         }),
       });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw Error(d.error || 'Address could not be saved.');
-      onProfileUpdated?.(d.customer);
-      setProfileMessage('Your delivery address has been saved to your buyer account.');
+      const prefData = await prefRes.json().catch(() => ({}));
+      if (!prefRes.ok) throw Error(prefData.error || 'Delivery details could not be saved.');
+
+      setDeliveryMethod(addrMethod);
+      setDeliveryCounty(cleanCounty);
+      setDeliverySubCounty(cleanSubCounty);
+      setDeliveryEstate(cleanEstate);
+      setDeliveryAddress(cleanAddress);
+      setDeliveryDirections(cleanDirections);
+      setPickupStation(cleanPickup);
+      setProfileAddress(summaryAddress);
+
+      if (profileName.trim().length >= 2 && /^\S+@\S+\.\S+$/.test(profileEmail.trim())) {
+        const profRes = await fetch('/api/buyer-auth?action=update-profile&slug=' + encodeURIComponent(slug), {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            slug,
+            name: profileName.trim(),
+            email: profileEmail.trim(),
+            alternativePhone: profilePhoneAlt,
+            address: summaryAddress,
+          }),
+        });
+        const profData = await profRes.json().catch(() => ({}));
+        if (profRes.ok && profData.customer) {
+          onProfileUpdated?.(profData.customer);
+        }
+      }
+
+      setProfileMessage('Your delivery details have been saved and will pre-fill checkout.');
+      onNavigate('address-book');
     } catch (e: any) {
-      setProfileMessage(e.message || 'Address could not be saved.');
+      setAddrError(e.message || 'Address could not be saved.');
     } finally {
       setProfileSaving(false);
     }
@@ -4963,28 +5182,148 @@ export function StorefrontFlow({
     return (
       <section className="sf-flow">
         <FlowHeading
-          title="Edit delivery address"
+          title="Edit delivery details"
+          subtitle="Choose your preferred fulfilment option, county, sub-county and drop-off or pickup point."
           onBack={() => onNavigate('address-book')}
           backLabel="Address book"
         />
         <form className="sf-panel sf-checkout-stack" onSubmit={saveAddress}>
-          <p className="sf-summary-note">
-            This address is saved to your buyer account and can be used as your default for future orders in this shop.
-          </p>
-          <label className="sf-field">
-            Default delivery address
-            <textarea
-              rows={4}
-              required
-              maxLength={300}
-              value={profileAddress}
-              onChange={(e) => setProfileAddress(e.target.value)}
-              placeholder="County, sub-county, estate, street, building or house number"
+          <div className="sf-choice-grid" role="radiogroup" aria-label="Preferred delivery method">
+            <button
+              type="button"
+              className={'sf-choice-card' + (addrMethod === 'pickup' ? ' active' : '')}
+              onClick={() => {
+                setAddrError('');
+                setAddrMethod('pickup');
+              }}
+            >
+              <span className="sf-choice-icon">
+                <MapPin size={19} />
+              </span>
+              <span className="sf-choice-copy">
+                <strong>Pickup station</strong>
+                <small>Collect from a parcel desk, agent or shop counter</small>
+              </span>
+              <span className="sf-choice-check">{addrMethod === 'pickup' ? <Check size={13} /> : ''}</span>
+            </button>
+
+            <button
+              type="button"
+              className={'sf-choice-card' + (addrMethod === 'home' ? ' active' : '')}
+              onClick={() => {
+                setAddrError('');
+                setAddrMethod('home');
+              }}
+            >
+              <span className="sf-choice-icon">
+                <Package size={19} />
+              </span>
+              <span className="sf-choice-copy">
+                <strong>Door delivery</strong>
+                <small>Deliver to your home, office or postal address</small>
+              </span>
+              <span className="sf-choice-check">{addrMethod === 'home' ? <Check size={13} /> : ''}</span>
+            </button>
+          </div>
+
+          <div className="sf-form-grid">
+            <SearchableLocationSelect
+              label="County"
+              value={addrCounty}
+              options={kenyanCounties}
+              placeholder="Select county (e.g. Nairobi)"
+              onChange={(county) => {
+                setAddrCounty(county);
+                setAddrSubCounty('');
+              }}
             />
-          </label>
-          {profileMessage && (
-            <p role="status" className="sf-alert success">
-              {profileMessage}
+            <SearchableLocationSelect
+              label={addrMethod === 'home' ? 'Sub-county' : 'Sub-county (optional)'}
+              value={addrSubCounty}
+              options={kenyanSubCounties[addrCounty] || []}
+              placeholder={addrCounty ? 'Select sub-county' : 'Select a county first'}
+              disabled={!addrCounty}
+              onChange={setAddrSubCounty}
+            />
+
+            {addrMethod === 'pickup' ? (
+              <>
+                <label className="sf-field sf-form-full">
+                  Pickup station / collection point
+                  <input
+                    required
+                    maxLength={200}
+                    value={addrPickupStation}
+                    onChange={(e) => setAddrPickupStation(e.target.value)}
+                    placeholder="e.g. Pick-up Mtaani CBD, G4S Westlands, Wells Fargo or shop counter"
+                  />
+                </label>
+                <label className="sf-field">
+                  Town / estate <small>(optional)</small>
+                  <input
+                    maxLength={160}
+                    value={addrEstate}
+                    onChange={(e) => setAddrEstate(e.target.value)}
+                    placeholder="e.g. CBD, Westlands, Nyali"
+                  />
+                </label>
+                <label className="sf-field">
+                  P.O. Box / street / booth <small>(optional)</small>
+                  <input
+                    maxLength={300}
+                    value={addrAddress}
+                    onChange={(e) => setAddrAddress(e.target.value)}
+                    placeholder="e.g. Stall 14, Mall Mezzanine or P.O. Box 12345"
+                  />
+                </label>
+                <label className="sf-field sf-form-full">
+                  Collection notes / landmark <small>(optional)</small>
+                  <input
+                    maxLength={500}
+                    value={addrDirections}
+                    onChange={(e) => setAddrDirections(e.target.value)}
+                    placeholder="Preferred pickup hours or collection instructions"
+                  />
+                </label>
+              </>
+            ) : (
+              <>
+                <label className="sf-field">
+                  Estate / area
+                  <input
+                    required
+                    maxLength={160}
+                    value={addrEstate}
+                    onChange={(e) => setAddrEstate(e.target.value)}
+                    placeholder="e.g. Kilimani, South B, Kileleshwa"
+                  />
+                </label>
+                <label className="sf-field">
+                  Street / building / house no. / P.O. Box
+                  <input
+                    required
+                    maxLength={300}
+                    value={addrAddress}
+                    onChange={(e) => setAddrAddress(e.target.value)}
+                    placeholder="Building, apartment, gate or P.O. Box"
+                  />
+                </label>
+                <label className="sf-field sf-form-full">
+                  Directions / nearby landmark <small>(optional)</small>
+                  <input
+                    maxLength={500}
+                    value={addrDirections}
+                    onChange={(e) => setAddrDirections(e.target.value)}
+                    placeholder="Opposite landmark, gate code or rider instructions"
+                  />
+                </label>
+              </>
+            )}
+          </div>
+
+          {addrError && (
+            <p role="alert" className="sf-alert error">
+              {addrError}
             </p>
           )}
           <div style={{ display: 'flex', gap: 10 }}>
@@ -4992,7 +5331,7 @@ export function StorefrontFlow({
               Cancel
             </button>
             <button className="sf-btn sf-btn-primary" type="submit" disabled={profileSaving}>
-              {profileSaving ? 'Saving…' : 'Save address'}
+              {profileSaving ? 'Saving…' : 'Save delivery details'}
             </button>
           </div>
         </form>
@@ -5664,32 +6003,88 @@ export function StorefrontFlow({
         </section>
       );
 
-    if (view === 'address-book')
+    if (view === 'address-book') {
+      const hasStructuredAddress = Boolean(deliveryCounty || deliverySubCounty || deliveryEstate || pickupStation || deliveryAddress);
       return (
         <section className="sf-flow">
-          <FlowHeading title="Address book" onBack={() => onNavigate('account')} backLabel="My account" />
+          <FlowHeading title="Delivery details" onBack={() => onNavigate('account')} backLabel="My account" />
           <div className="sf-panel sf-checkout-stack">
-            <div>
-              <h2>Default delivery address</h2>
-              <p style={{ margin: '6px 0 0', fontSize: 15 }}>
-                {profileAddress || initialCustomerAddress || 'No default address saved yet.'}
-              </p>
+            <div className="sf-panel-head">
+              <div>
+                <h2>Saved delivery &amp; pickup preference</h2>
+                <p>Automatically pre-fills your county, sub-county and location during checkout</p>
+              </div>
             </div>
-            <p className="sf-summary-note">
-              Your default address is saved with your buyer profile and can be updated at any time.
-            </p>
+            {profileMessage && (
+              <p role="status" className="sf-alert success">
+                {profileMessage}
+              </p>
+            )}
+            {deliveryPreferenceLoading ? (
+              <p className="sf-summary-note">Loading your saved delivery details…</p>
+            ) : hasStructuredAddress ? (
+              <div className="sf-kv-grid">
+                <div>
+                  <small>DELIVERY METHOD</small>
+                  <strong>{deliveryMethod === 'pickup' ? 'Pickup station' : 'Door delivery'}</strong>
+                </div>
+                <div>
+                  <small>COUNTY</small>
+                  <strong>{deliveryCounty || 'Not set'}</strong>
+                </div>
+                <div>
+                  <small>SUB-COUNTY</small>
+                  <strong>{deliverySubCounty || 'Not set'}</strong>
+                </div>
+                {deliveryMethod === 'pickup' ? (
+                  <div>
+                    <small>PICKUP STATION</small>
+                    <strong>{pickupStation || 'Not set'}</strong>
+                  </div>
+                ) : (
+                  <div>
+                    <small>ESTATE / AREA</small>
+                    <strong>{deliveryEstate || 'Not set'}</strong>
+                  </div>
+                )}
+                <div>
+                  <small>{deliveryMethod === 'pickup' ? 'P.O. BOX / STREET / BOOTH' : 'STREET / BUILDING / BOX'}</small>
+                  <strong>{deliveryAddress || profileAddress || 'Not set'}</strong>
+                </div>
+                <div>
+                  <small>DIRECTIONS / LANDMARK</small>
+                  <strong>{deliveryDirections || 'None added'}</strong>
+                </div>
+              </div>
+            ) : (
+              <p style={{ margin: 0, fontSize: 15, color: 'var(--sf-muted)' }}>
+                {profileAddress || initialCustomerAddress || 'No saved county, sub-county or pickup point yet.'}
+              </p>
+            )}
             <div>
               <button
                 type="button"
                 className="sf-btn sf-btn-primary"
-                onClick={() => onNavigate('address-book/edit')}
+                onClick={() => {
+                  setAddrError('');
+                  setProfileMessage('');
+                  setAddrMethod(deliveryMethod);
+                  setAddrCounty(deliveryCounty);
+                  setAddrSubCounty(deliverySubCounty);
+                  setAddrEstate(deliveryEstate);
+                  setAddrAddress(deliveryAddress || profileAddress || initialCustomerAddress || '');
+                  setAddrDirections(deliveryDirections);
+                  setAddrPickupStation(pickupStation);
+                  onNavigate('address-book/edit');
+                }}
               >
-                Edit delivery address
+                {hasStructuredAddress ? 'Edit delivery details' : 'Set delivery details'}
               </button>
             </div>
           </div>
         </section>
       );
+    }
 
     if (view === 'address-book/edit') return renderAddressEditor();
 

@@ -26,13 +26,15 @@
   --dm-font-body: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
   --dm-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
+  width: 100%;
+  max-width: 100%;
   min-height: 100vh;
   background: var(--dm-bg);
   color: var(--dm-ink);
   font-family: var(--dm-font-body);
   font-size: 15px;
   line-height: 1.6;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -2585,8 +2587,22 @@
   }
 
   .dm-nav {
+    position: relative;
     height: 58px;
     gap: 12px;
+  }
+
+  .dm-nav .dm-brand {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dm-nav .dm-brand-word {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 16.5px;
+    letter-spacing: -0.02em;
   }
 
   .dm-nav-cta {

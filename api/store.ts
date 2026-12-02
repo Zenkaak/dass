@@ -859,22 +859,31 @@ export default async function handler(req:any,res:any){
    return send(res,200,{orders:rows.map((o:any)=>({id:o.id,orderNumber:o.order_number,createdAt:o.created_at,customerName:o.customer_name,customerPhone:o.customer_phone,customerEmail:o.customer_email||'',subtotal:Number(o.subtotal_minor)/100,deliveryFee:Number(o.delivery_fee_minor||0)/100,discount:Number(o.discount_minor||0)/100,couponCode:o.coupon_code||null,total:Number(o.total_minor)/100,orderStatus:o.status,deliveryStatus:o.delivery_status||'pending_delivery',deliveryUpdatedAt:o.delivery_updated_at,deliveryMethod:o.delivery_method||'home',deliveryCounty:o.delivery_county||'',deliverySubCounty:o.delivery_sub_county||'',deliveryEstate:o.delivery_estate||'',deliveryAddress:o.delivery_address||'',deliveryDirections:o.delivery_directions||'',pickupStation:o.pickup_station||'',paymentStatus:o.provider==='cash_on_delivery'&&o.payment_status==='pending'?'cash_due':(o.payment_status||'unpaid'),paymentMethod:o.provider==='cash_on_delivery'?'delivery':(o.provider==='paystack'?'card':'mpesa'),paymentIssue:o.inventory_issue||null,paymentFailureReason:o.payment_failure_reason||null,receipt:o.provider_receipt||null,items:(o.items||[]).map((i:any)=>({id:i.id,name:i.name,quantity:Number(i.quantity),price:Number(i.price)/100,lineTotal:Number(i.lineTotal)/100}))}))});
   }
   if(req.method==='POST'&&action==='customer-payment-retry'){
-   const b=req.body||{},slug=String(b.slug||'').toLowerCase().trim(),orderId=String(b.orderId||'').trim(),paymentPhone=normalizePhone(b.paymentPhone||''),requestedRetryMethod=String(b.paymentMethod||'').toLowerCase();
+   const b=req.body||{},slug=String(b.slug||'').toLowerCase().trim(),orderId=String(b.orderId||'').trim(),paymentPhone=normalizePhone(b.paymentPhone||''),requestedRetryMethod=String(b.paymentMethod||'').toLowerCase(),requestedEmail=String(b.customerEmail||'').trim().toLowerCase().slice(0,254);
    if(!slug||!orderId)return send(res,400,{error:'Order reference is required.'});
    const shops=await sql`SELECT id FROM public.tenants WHERE slug=${slug} AND status IN ('trial','active') LIMIT 1`;
    if(!shops.length)return send(res,404,{error:'Shop not found.'});
    const tenantId=shops[0].id,buyer=await buyerSession(sql,req,tenantId);
    if(!buyer)return send(res,401,{error:'Sign in to retry payment.'});
-   const orders=await sql`SELECT id,order_number,total_minor,status,customer_phone,customer_email FROM public.orders WHERE id=${orderId} AND tenant_id=${tenantId} AND right(regexp_replace(customer_phone,'[^0-9]','','g'),9)=right(regexp_replace(${buyer.phone},'[^0-9]','','g'),9) LIMIT 1`;
+   const orders=await sql`SELECT id,order_number,total_minor,status,customer_phone,customer_email,delivery_method FROM public.orders WHERE id=${orderId} AND tenant_id=${tenantId} AND right(regexp_replace(customer_phone,'[^0-9]','','g'),9)=right(regexp_replace(${buyer.phone},'[^0-9]','','g'),9) LIMIT 1`;
    if(!orders.length)return send(res,404,{error:'Order not found for this buyer.'});
    const order=orders[0];
-   if(['cancelled','refunded'].includes(String(order.status)))return send(res,409,{error:'This order is cancelled or refunded and cannot be paid.'});
+   if(['cancelled','refunded','returned'].includes(String(order.status)))return send(res,409,{error:'This order is cancelled or refunded and cannot be paid.'});
    const prior=await sql`SELECT id,status,provider,provider_checkout_id,provider_reference,payment_route,provider_result FROM public.payments WHERE tenant_id=${tenantId} AND order_id=${order.id} ORDER BY created_at DESC LIMIT 1`;
    if(prior[0]?.status==='succeeded')return send(res,409,{error:'This order is already paid.'});
-   const retryWithCard=requestedRetryMethod==='paystack'||requestedRetryMethod==='card'||(!paymentPhone&&prior[0]?.provider==='paystack');
-   if(!retryWithCard&&!paymentPhone)return send(res,400,{error:'Enter a valid Kenyan M-PESA phone number to receive the payment prompt.'});
+   const retryWithCash=requestedRetryMethod==='delivery'||requestedRetryMethod==='cash';
+   const retryWithCard=!retryWithCash&&(requestedRetryMethod==='paystack'||requestedRetryMethod==='card'||(!paymentPhone&&prior[0]?.provider==='paystack'));
+   if(!retryWithCash&&!retryWithCard&&!paymentPhone)return send(res,400,{error:'Enter a valid Kenyan M-PESA phone number to receive the payment prompt.'});
    if(['initiated','pending'].includes(String(prior[0]?.status||''))){
-    if(prior[0]?.provider==='paystack'){
+    if(prior[0]?.provider==='cash_on_delivery'){
+     if(retryWithCash){
+      const dm=String(order.delivery_method||'home')==='pickup'?'pickup':'home';
+      return send(res,200,{ok:true,paymentMethod:'delivery',paymentStatus:'cash_due',message:dm==='pickup'?'This order is already set to Pay on pickup.':'This order is already set to Pay on delivery.'});
+     }
+     await sql`UPDATE public.payments SET status='cancelled',provider_result=COALESCE(provider_result,'{}'::jsonb)||jsonb_build_object('recoveryNote','Buyer switched from cash to electronic payment'),updated_at=now() WHERE id=${prior[0].id} AND status IN ('initiated','pending')`;
+     await releaseInventory(sql,String(prior[0].id));
+     prior[0].status='cancelled';
+    }else if(prior[0]?.provider==='paystack'){
      if(prior[0]?.status==='initiated'&&!prior[0]?.provider_checkout_id){
       await sql`UPDATE public.payments SET status='failed',provider_result=COALESCE(provider_result,'{}'::jsonb)||jsonb_build_object('recoveryNote','Paystack checkout was never initialized'),updated_at=now() WHERE id=${prior[0].id} AND status='initiated'`;
       await releaseInventory(sql,String(prior[0].id));
@@ -946,6 +955,19 @@ export default async function handler(req:any,res:any){
    }
    if(prior.length&&prior[0]?.status!=='failed'&&prior[0]?.status!=='cancelled'&&prior[0]?.status!=='reversed')return send(res,409,{error:'Retry is available only after a payment has failed or been cancelled.'});
    const amount=Number(order.total_minor);if(!Number.isSafeInteger(amount)||amount<1)return send(res,400,{error:'This order has an invalid total.'});
+   if(retryWithCash){
+    await sql`ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS cash_on_delivery_enabled boolean NOT NULL DEFAULT false`;
+    await sql`ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS cash_on_pickup_enabled boolean NOT NULL DEFAULT false`;
+    const siteRows=await sql`SELECT cash_on_delivery_enabled,cash_on_pickup_enabled FROM public.sites WHERE tenant_id=${tenantId} LIMIT 1`;
+    const dm=String(order.delivery_method||'home')==='pickup'?'pickup':'home';
+    const cashAllowed=dm==='pickup'?Boolean(siteRows[0]?.cash_on_pickup_enabled):Boolean(siteRows[0]?.cash_on_delivery_enabled);
+    if(!cashAllowed)return send(res,409,{error:dm==='pickup'?'This shop is not accepting cash on pickup. Choose M-PESA or card instead.':'This shop is not accepting cash on delivery. Choose M-PESA or card instead.'});
+    const paymentId=crypto.randomUUID(),cashPhone=normalizePhone(order.customer_phone||buyer.phone||'')||null;
+    const inserted=await sql`INSERT INTO public.payments(tenant_id,order_id,provider,phone,amount_minor,currency,status,idempotency_key,provider_result) VALUES(${tenantId},${order.id},'cash_on_delivery',${cashPhone},${amount},'KES','pending',${paymentId},${JSON.stringify({paymentMethod:'delivery',source:'buyer_payment_retry_cash',collectionType:dm==='pickup'?'cash_on_pickup':'cash_on_delivery',paymentStatus:'cash_due'})}::jsonb) RETURNING id`;
+    try{await reserveInventory(sql,String(inserted[0].id));}catch(reservationError:any){await sql`UPDATE public.payments SET status='failed',provider_result=COALESCE(provider_result,'{}'::jsonb)||${JSON.stringify({inventoryReservationError:String(reservationError?.message||reservationError)})}::jsonb,updated_at=now() WHERE id=${inserted[0].id}`;if(String(reservationError?.message)==='OUT_OF_STOCK')return send(res,409,{error:'Stock changed while you were checking out. Please update your cart and try again.'});throw reservationError;}
+    await audit(sql,tenantId,buyer.user_id||null,'buyer.order.cash.switched','order',order.id,{orderNumber:order.order_number,amountMinor:amount,collectionType:dm==='pickup'?'cash_on_pickup':'cash_on_delivery'});
+    return send(res,200,{ok:true,paymentMethod:'delivery',paymentStatus:'cash_due',message:dm==='pickup'?'Switched to Pay on pickup. Pay cash when collecting your confirmed order.':'Switched to Pay on delivery. Pay cash when your confirmed order arrives.'});
+   }
    if(retryWithCard){
     if(slug!=='kingsley'){
      const kyc=await sql`SELECT status,phone_verified_at FROM public.tenant_card_kyc WHERE tenant_id=${tenantId} LIMIT 1`;
@@ -954,8 +976,15 @@ export default async function handler(req:any,res:any){
     const routeRows=await sql`SELECT account_mode,connection_status,paystack_subaccount_code,subaccount_status FROM public.tenant_paystack_configs WHERE tenant_id=${tenantId} LIMIT 1`;
     const route=routeRows[0]?.account_mode==='own_paystack'&&routeRows[0]?.connection_status==='connected'?'own_paystack':'central_paystack';
     if(route==='central_paystack'&&(!routeRows[0]?.paystack_subaccount_code||routeRows[0]?.subaccount_status!=='active'))return send(res,409,{error:'This shop must complete Paystack settlement onboarding before card checkout is available.'});
-    const ownerEmail=String(order.customer_email||buyer.email||'').trim();
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail))return send(res,400,{error:'Add a valid email address to your buyer account before card checkout.'});
+    if(requestedEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requestedEmail))return send(res,400,{error:'Enter a valid email address for card checkout.'});
+    const ownerEmail=(requestedEmail||String(order.customer_email||buyer.email||'')).trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail))return send(res,400,{error:'Add a valid email address before card checkout.'});
+    if(requestedEmail&&requestedEmail!==String(order.customer_email||'').trim().toLowerCase()){
+     await sql`UPDATE public.orders SET customer_email=${ownerEmail},updated_at=now() WHERE id=${order.id} AND tenant_id=${tenantId}`;
+    }
+    if(requestedEmail&&!String(buyer.email||'').trim()){
+     await sql`UPDATE public.store_customers SET email=${ownerEmail},updated_at=now() WHERE id=${buyer.id} AND tenant_id=${tenantId}`;
+    }
     const paymentId=crypto.randomUUID(),reference='DASORD_'+crypto.randomBytes(18).toString('hex'),returnOrigin=sanitizeReturnOrigin(req);
     const inserted=await sql`INSERT INTO public.payments(tenant_id,order_id,provider,phone,amount_minor,currency,status,idempotency_key,provider_reference,payment_route,provider_result) VALUES(${tenantId},${order.id},'paystack',${normalizePhone(order.customer_phone||buyer.phone||'')||null},${amount},'KES','initiated',${paymentId},${reference},${route},${JSON.stringify({source:'buyer_payment_retry',paymentRoute:route,returnOrigin})}::jsonb) RETURNING id`;
     try{await reserveInventory(sql,String(inserted[0].id));}catch(reservationError:any){await sql`UPDATE public.payments SET status='failed',provider_result=COALESCE(provider_result,'{}'::jsonb)||${JSON.stringify({inventoryReservationError:String(reservationError?.message||reservationError)})}::jsonb,updated_at=now() WHERE id=${inserted[0].id}`;if(String(reservationError?.message)==='OUT_OF_STOCK')return send(res,409,{error:'Stock changed while you were checking out. Please update your cart and try again.'});throw reservationError;}

@@ -47,6 +47,8 @@
   --sf-shadow-md: 0 10px 28px -8px rgba(15, 23, 42, 0.09);
   --sf-container: 1320px;
 
+  width: 100%;
+  max-width: 100%;
   min-height: 100vh;
   background: var(--sf-canvas);
   color: var(--sf-ink);

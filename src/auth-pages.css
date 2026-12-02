@@ -25,6 +25,9 @@
   --auth-font: 'Plus Jakarta Sans', 'Manrope', system-ui, -apple-system, sans-serif;
   --auth-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   min-height: 100svh;
   background: var(--auth-bg);
   color: var(--auth-ink);
