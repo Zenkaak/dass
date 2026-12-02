@@ -261,8 +261,13 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
  function navigateBuyerPage(page:string,preserveFilters=false){setQuickViewProduct(null);if(page==='reports'||page==='report-shop')page='my-reports';if(['recently-viewed','followed-shops','notification-settings','public-profile','newsletter'].includes(page))page='account';if((['account','profile','orders','order-detail','order-tracking','inbox','wishlist','recently-viewed','address-book','address-book/edit','vouchers','reviews','notifications','my-reports','followed-shops','newsletter','notification-settings','public-profile','account-management','close-account'].includes(page)||page.startsWith('orders/')||page.startsWith('my-reports/'))&&!buyerCustomer){updateBuyerReturnPage(page);page='buyer-login'}if((page==='checkout/delivery'||page==='checkout/payment'||page==='checkout/review')&&!buyerCustomer){updateBuyerReturnPage(page);page='buyer-login'}if(page==='store'&&!preserveFilters){setFilter('All products');setSearch('');setPriceBand('all');setInStockOnly(false);setExpandedCategory('');setSelectedProduct(null)}setCollectionSheet(null);setBuyerPage(page);if(page!=='product-detail')setSelectedProduct(null);setMobileSidebarOpen(false);setDesktopSidebarOpen(false);setBuyerMobileNavOpen(false);setBuyerNotificationsOpen(false);const nextPath=buyerPath(page);if(window.location.pathname!==nextPath)window.history.pushState({buyerPage:page},'',nextPath);if((page==='cart'||page.startsWith('checkout/'))&&buyerCustomerRef.current?.phone&&buyerAuthCheckedRef.current&&slugRef.current&&cartSyncPendingCountRef.current===0){void hydrateServerCart(slugRef.current);}window.scrollTo({top:0,behavior:'instant' as ScrollBehavior})}
  useEffect(()=>{
   const openAssistantCheckout=()=>navigateBuyerPage('checkout/delivery');
+  const openAssistantSignIn=()=>navigateBuyerPage('buyer-login');
   window.addEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
-  return()=>window.removeEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
+  window.addEventListener('dasmarket:assistant-signin',openAssistantSignIn);
+  return()=>{
+   window.removeEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
+   window.removeEventListener('dasmarket:assistant-signin',openAssistantSignIn);
+  };
  },[]);
  useEffect(()=>{
   const addAssistantProduct=(event:Event)=>{
