@@ -264,6 +264,26 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
   window.addEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
   return()=>window.removeEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
  },[]);
+ useEffect(()=>{
+  const addAssistantProduct=(event:Event)=>{
+   const productId=String((event as CustomEvent<{productId?:string}>).detail?.productId||'').trim();
+   const activeSlug=slugRef.current;
+   if(!productId||!activeSlug)return;
+   void fetch('/api/storefront?slug='+encodeURIComponent(activeSlug)+'&limit=1&productKey='+encodeURIComponent(productId),{credentials:'same-origin',cache:'no-store'})
+    .then(async response=>{
+     const data=await readApiResponse(response);
+     if(!response.ok)throw Error(data.error||'Could not load that product.');
+     const product=(data.products||[]).find((item:any)=>String(item.id)===productId);
+     if(!product)throw Error('That product is no longer available.');
+     setProducts((current:LiveProduct[])=>current.some(item=>item.id===productId)?current.map(item=>item.id===productId?product:item):[product,...current]);
+     if(product.stockQuantity===0)return;
+     updateCart(current=>({...current,[productId]:Math.min(99,product.stockQuantity??99,(current[productId]||0)+1)}));
+    })
+    .catch(error=>console.warn('Jack add-to-cart failed:',error));
+  };
+  window.addEventListener('dasmarket:assistant-add-to-cart',addAssistantProduct);
+  return()=>window.removeEventListener('dasmarket:assistant-add-to-cart',addAssistantProduct);
+ },[]);
  function selectStoreCategory(category:string){setQuickViewProduct(null);const parent=storefrontCategories.find(c=>c.name===category||c.subcategories.includes(category));const filterValue=category.startsWith('All ')?(parent?.name||category):category;setFilter(filterValue);setSearch('');setSelectedProduct(null);setCatalogueOffset(0);setCatalogueHasMore(false);setLoadingMore(false);setBuyerPage('store');setMobileSidebarOpen(false);setDesktopSidebarOpen(false);const nextPath=buyerPath('store');if(window.location.pathname!==nextPath)window.history.replaceState({buyerPage:'store'},'',nextPath)}
  function hydrateStorefrontProduct(product:LiveProduct){const activeSlug=slugRef.current;if(!activeSlug||!product?.id||hydratedProductIdsRef.current.has(product.id))return;if(product.description&&product.description.length<250&&(product.images?.length??0)<3)return;fetch('/api/storefront?slug='+encodeURIComponent(activeSlug)+'&limit=1&productKey='+encodeURIComponent(product.id)).then(async response=>{const data=await readApiResponse(response);if(!response.ok)return null;return data.products?.[0] as LiveProduct|undefined;}).then(full=>{if(!full)return;hydratedProductIdsRef.current.add(full.id);setProducts(current=>current.map(item=>item.id===full.id?full:item));setSelectedProduct(current=>current?.id===full.id?full:current);setQuickViewProduct(current=>current?.id===full.id?full:current);}).catch(()=>{});}
  function openQuickView(product:LiveProduct){setQuickViewProduct(product);hydrateStorefrontProduct(product);}
