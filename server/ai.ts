@@ -85,11 +85,15 @@ async function getSeller(sql: any, req: any) {
   const token = tokenFrom(req);
   if (!token) return null;
   const rows = await sql`
-    SELECT u.id AS user_id, u.display_name, m.tenant_id, m.role, t.name AS shop_name, t.slug
+    SELECT u.id AS user_id, u.display_name, u.email AS seller_email, u.phone AS seller_phone,
+      m.tenant_id, m.role, t.name AS shop_name, t.slug,
+      si.description AS shop_description, si.contact_phone, si.whatsapp_number, si.contact_email,
+      si.delivery_policy, si.return_policy, si.terms_and_conditions, si.privacy_policy, si.storefront_faqs
     FROM public.auth_sessions s
     JOIN public.users u ON u.id = s.user_id
     JOIN public.memberships m ON m.user_id = u.id
     JOIN public.tenants t ON t.id = m.tenant_id
+    LEFT JOIN public.sites si ON si.tenant_id = t.id
     WHERE s.token_hash = ${sha(token)} AND s.expires_at > now()
       AND t.status IN ('trial','active') AND m.role IN ('owner','admin','editor','viewer')
     LIMIT 1
@@ -259,11 +263,27 @@ export default async function handler(req: any, res: any) {
           sql`SELECT count(*)::int AS total, COALESCE(sum(total_minor),0)::bigint AS revenue FROM public.orders WHERE tenant_id=${tenantId} AND status NOT IN ('cancelled','refunded') AND created_at >= date_trunc('month',now())`,
           sql`SELECT name, stock_quantity FROM public.products WHERE tenant_id=${tenantId} AND is_active=true ORDER BY stock_quantity ASC NULLS FIRST LIMIT 8`,
         ]);
-        const summary = { shop: seller.shop_name, role: seller.role, activeProducts: Number(counts[0]?.total || 0), monthToDateOrders: Number(orders[0]?.total || 0), monthToDateOrderValueKES: Number(orders[0]?.revenue || 0) / 100, lowStockCandidates: products };
+        const summary = {
+          shop: seller.shop_name, slug: seller.slug, role: seller.role,
+          sellerName: seller.display_name, sellerEmail: seller.seller_email, sellerPhone: seller.seller_phone,
+          shopDescription: safeText(seller.shop_description, 1200),
+          shopPhone: safeText(seller.contact_phone || seller.whatsapp_number, 80),
+          shopWhatsApp: safeText(seller.whatsapp_number || seller.contact_phone, 80),
+          shopEmail: safeText(seller.contact_email, 254),
+          deliveryPolicy: safeText(seller.delivery_policy, 1800),
+          returnsPolicy: safeText(seller.return_policy, 1800),
+          terms: safeText(seller.terms_and_conditions, 1800),
+          privacy: safeText(seller.privacy_policy, 1800),
+          faqs: Array.isArray(seller.storefront_faqs) ? seller.storefront_faqs.slice(0, 12) : [],
+          activeProducts: Number(counts[0]?.total || 0),
+          monthToDateOrders: Number(orders[0]?.total || 0),
+          monthToDateOrderValueKES: Number(orders[0]?.revenue || 0) / 100,
+          lowStockCandidates: products,
+        };
         system = [
           assistant === 'seller' ? 'You are the private DASMARKET seller business assistant powered by DasBot.' : 'You are DasBot, the DASMARKET platform support assistant helping an authenticated seller.',
           languageInstruction(language),
-          'You may use only the seller summary supplied below. Do not claim to change products, stock, promotions, payments, subscriptions or settings. This version is read-only.',
+          'You may use the verified seller and shop details supplied below, including contact information and saved policies. If a contact field is blank, say it is not listed. Do not claim to change products, stock, promotions, payments, subscriptions or settings. This version is read-only.',
           'Explain revenue as order value, not confirmed settled payments. Ask for clarification if the seller asks for a date range not represented.',
           'Never reveal information about other shops or users. Never request passwords, OTPs or secrets.',
           'Verified seller context: ' + JSON.stringify(summary),
