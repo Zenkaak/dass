@@ -108,6 +108,7 @@ export default async function handler(req: any, res: any) {
     const sql = getDb();
     const language = String(body.language || 'auto').toLowerCase();
     let system = '';
+    let productsForUi: any[] = [];
     let model = env(assistant === 'jack' ? 'OPENROUTER_JACK_MODEL' : assistant === 'seller' ? 'OPENROUTER_SELLER_MODEL' : 'OPENROUTER_DASBOT_MODEL') || env('OPENROUTER_MODEL') || 'openrouter/free';
 
     if (assistant === 'jack') {
@@ -137,6 +138,7 @@ export default async function handler(req: any, res: any) {
         image: Array.isArray(p.images) ? p.images[0] : null,
         url: '/' + shop.slug + '/' + p.slug,
       }));
+      productsForUi = catalogue;
       system = [
         'You are Jack, the friendly AI shopping assistant for ' + shop.name + ', a DASMARKET shop.',
         languageInstruction(language),
@@ -177,7 +179,7 @@ export default async function handler(req: any, res: any) {
       }
     }
     const reply = await openRouterReply(system, history, model);
-    return send(res, 200, { ok: true, assistant, reply, model });
+    return send(res, 200, { ok: true, assistant, reply, model, products: productsForUi });
   } catch (error: any) {
     const code = String(error?.message || '');
     if (code === 'AI_NOT_CONFIGURED') return send(res, 503, { error: 'AI assistants are not configured yet. Please contact DASMARKET support.' });
