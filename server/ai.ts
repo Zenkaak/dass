@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { getDb, hasDatabaseConfig } from './db.js';
+import { ensureRuntimeSchema, getDb, hasDatabaseConfig } from './db.js';
 
 const env = (key: string) => String(process.env[key] || '').trim();
 const send = (res: any, status: number, body: unknown) => res.status(status).json(body);
@@ -150,6 +150,54 @@ export default async function handler(req: any, res: any) {
   if (!hasDatabaseConfig()) return send(res, 503, { error: 'DASMARKET data services are temporarily unavailable.' });
   const body = req.body || {};
   const assistant = String(body.assistant || '').toLowerCase();
+  try {
+    const sql = getDb();
+    await ensureRuntimeSchema(sql);
+    if (body.action === 'cart-share-create' || body.action === 'cart-share-get') {
+      const shop = await resolveShop(sql, req, safeText(body.shopSlug, 60));
+      if (!shop) return send(res, 404, { error: 'This shop could not be found.' });
+      if (body.action === 'cart-share-create') {
+        const source = body.cart && typeof body.cart === 'object' && !Array.isArray(body.cart) ? body.cart : {};
+        const entries = Object.entries(source).filter(([id, qty]) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id) && Number.isInteger(Number(qty)) && Number(qty) > 0).slice(0, 40);
+        if (!entries.length) return send(res, 400, { error: 'Your cart is empty. Add products before sharing it.' });
+        const ids = entries.map(([id]) => id);
+        const rows = await sql`SELECT id, stock_quantity FROM public.products WHERE tenant_id=${shop.id} AND is_active=true AND id=ANY(${ids}::uuid[])`;
+        const available = new Map(rows.map((row: any) => [String(row.id), row.stock_quantity == null ? 99 : Math.max(0, Number(row.stock_quantity))]));
+        const cart: Record<string, number> = {};
+        for (const [id, qty] of entries) {
+          const stock = available.get(id);
+          if (typeof stock === 'number' && stock > 0) cart[id] = Math.min(99, Number(qty), stock);
+        }
+        if (!Object.keys(cart).length) return send(res, 409, { error: 'The products in this cart are no longer available.' });
+        const token = crypto.randomBytes(32).toString('base64url');
+        await sql`INSERT INTO public.ai_cart_shares (tenant_id, token_hash, cart, expires_at) VALUES (${shop.id}, ${sha(token)}, ${JSON.stringify(cart)}::jsonb, now()+interval '7 days')`;
+        const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().split(':')[0].toLowerCase();
+        const protocol = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim() === 'http' ? 'http' : 'https';
+        const platformHost = ['dasmarket.co.ke','www.dasmarket.co.ke','app.dasmarket.co.ke','mambu.dasmarket.co.ke','localhost','127.0.0.1'].includes(host) || host.endsWith('.vercel.app') || host.endsWith('.run.app') || host.endsWith('.googleusercontent.com') || host.endsWith('.aistudio.google.com');
+        const basePath = platformHost ? '/' + encodeURIComponent(shop.slug) : '';
+        const url = protocol + '://' + host + basePath + '/?das_cart_share=' + encodeURIComponent(token);
+        return send(res, 200, { ok: true, url, expiresInDays: 7, itemCount: Object.keys(cart).length });
+      }
+      const token = safeText(body.token, 120);
+      if (!/^[A-Za-z0-9_-]{40,100}$/.test(token)) return send(res, 400, { error: 'This cart link is invalid.' });
+      const shares = await sql`SELECT cart FROM public.ai_cart_shares WHERE tenant_id=${shop.id} AND token_hash=${sha(token)} AND expires_at>now() LIMIT 1`;
+      if (!shares[0]) return send(res, 404, { error: 'This cart link has expired or is no longer available.' });
+      const source = shares[0].cart && typeof shares[0].cart === 'object' ? shares[0].cart : {};
+      const ids = Object.keys(source).filter((id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)).slice(0, 40);
+      const rows = await sql`SELECT id, stock_quantity FROM public.products WHERE tenant_id=${shop.id} AND is_active=true AND id=ANY(${ids}::uuid[])`;
+      const available = new Map(rows.map((row: any) => [String(row.id), row.stock_quantity == null ? 99 : Math.max(0, Number(row.stock_quantity))]));
+      const cart: Record<string, number> = {};
+      for (const id of ids) {
+        const stock = available.get(id);
+        if (typeof stock === 'number' && stock > 0) cart[id] = Math.min(99, Number(source[id]) || 1, stock);
+      }
+      if (!Object.keys(cart).length) return send(res, 409, { error: 'The shared products are no longer available.' });
+      return send(res, 200, { ok: true, cart, shop: shop.name });
+    }
+  } catch (error: any) {
+    console.error('[DASMARKET AI] Cart share failed:', safeText(error?.message, 180));
+    return send(res, 500, { error: 'We could not prepare that cart link. Please try again.' });
+  }
   if (!['jack', 'dasbot', 'seller'].includes(assistant)) return send(res, 400, { error: 'Choose a valid assistant.' });
   const rawMessages = Array.isArray(body.messages) ? body.messages : [];
   const lastRawMessage = rawMessages.length ? rawMessages[rawMessages.length - 1]?.content : '';
