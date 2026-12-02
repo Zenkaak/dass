@@ -43,12 +43,6 @@ export function FloatingAssistant() {
   const [error, setError] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: greeting }]);
   const [language, setLanguage] = useState('auto');
-  const persistenceKey = useMemo(() => 'das-ai-save-' + assistant + '-' + (shopSlug || 'platform'), [assistant, shopSlug]);
-  const [saveConversation, setSaveConversation] = useState(() => {
-    try { return localStorage.getItem('das-ai-save-' + assistant + '-' + (shopSlug || 'platform')) === 'yes'; } catch { return false; }
-  });
-  const [conversationId, setConversationId] = useState('');
-  const [loadingSavedChat, setLoadingSavedChat] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
@@ -69,6 +63,12 @@ export function FloatingAssistant() {
     const platformHost = PLATFORM_HOSTS.has(host) || host.endsWith('.vercel.app') || host.endsWith('.run.app') || host.endsWith('.googleusercontent.com') || host.endsWith('.aistudio.google.com');
     return platformHost && shopSlug ? '/' + encodeURIComponent(shopSlug) + '/buyer-login' : '/buyer-login';
   }, [shopSlug]);
+  const persistenceKey = useMemo(() => 'das-ai-save-' + assistant + '-' + (shopSlug || 'platform'), [assistant, shopSlug]);
+  const [saveConversation, setSaveConversation] = useState(() => {
+    try { return localStorage.getItem('das-ai-save-' + assistant + '-' + (shopSlug || 'platform')) === 'yes'; } catch { return false; }
+  });
+  const [conversationId, setConversationId] = useState('');
+  const [loadingSavedChat, setLoadingSavedChat] = useState(false);
 
   useEffect(() => {
     const onShare = (event: Event) => {
