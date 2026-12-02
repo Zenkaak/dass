@@ -160,7 +160,7 @@ async function openRouterReply(system: string, history: any[], model: string) {
         body: JSON.stringify({
           model: primary,
           ...(models ? { models } : {}),
-          provider: { sort: 'throughput', allow_fallbacks: true },
+          // Let OpenRouter use its default reliability-aware provider routing.\n          provider: { allow_fallbacks: true },
           messages: [{ role: 'system', content: system }, ...history],
           temperature: 0.35,
           max_tokens: 700,
