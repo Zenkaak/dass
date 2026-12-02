@@ -238,6 +238,7 @@ export default async function handler(req: any, res: any) {
   if (!allowRate(sha(ip + ':' + assistant))) return send(res, 429, { error: 'You are sending messages too quickly. Please wait a moment.' });
   try {
     const sql = getDb();
+    await ensureRuntimeSchema(sql);
     const language = String(body.language || 'auto').toLowerCase();
     let system = '';
     let productsForUi: any[] = [];
