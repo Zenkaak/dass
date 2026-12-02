@@ -47,7 +47,7 @@ export function FloatingAssistant() {
   }, []);
   const isJack = assistant === 'jack';
   const storefrontHost = window.location.hostname.toLowerCase();
-  const showCartButton = isJack || (!PLATFORM_HOSTS.has(storefrontHost) && !storefrontHost.startsWith('adm.'));
+  const showCartButton = isJack;
   const name = isJack ? 'Jack' : 'DasBot';
   const greeting = isJack
     ? 'Hey! I’m Jack, your shopping assistant. Ask me about products, prices or what suits your needs.'
@@ -84,6 +84,7 @@ export function FloatingAssistant() {
   const [addingProductIds, setAddingProductIds] = useState<string[]>([]);
   const [cartProductIds, setCartProductIds] = useState<string[]>([]);
   const [cartItemCount, setCartItemCount] = useState(0);
+  const cartUpdateVersionRef = useRef(0);
   const [shopContact, setShopContact] = useState<AssistantContact | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login'|'signup'|'reset'>('login');
@@ -190,7 +191,7 @@ export function FloatingAssistant() {
       setCartProductIds(entries.map(([id]) => id));
       setCartItemCount(entries.reduce((sum, [, quantity]) => sum + Math.max(0, Number(quantity) || 0), 0));
     };
-    const onCartUpdated = (event: Event) => applyCart((event as CustomEvent<{cart?:Record<string,number>}>).detail?.cart || {});
+    const onCartUpdated = (event: Event) => { cartUpdateVersionRef.current += 1; applyCart((event as CustomEvent<{cart?:Record<string,number>}>).detail?.cart || {}); };
     const onCartResult = (event: Event) => {
       const detail = (event as CustomEvent<{productId?:string;success?:boolean}>).detail || {};
       if (detail.success && detail.productId) setCartProductIds(current => current.includes(detail.productId!) ? current : [...current, detail.productId!]);
@@ -206,8 +207,9 @@ export function FloatingAssistant() {
   useEffect(() => {
     if (!open || !isJack) return;
     let active = true;
+    const cartVersionAtRequest = cartUpdateVersionRef.current;
     const applySnapshot = (items:any[]) => {
-      if (!active) return;
+      if (!active || cartUpdateVersionRef.current !== cartVersionAtRequest) return;
       setCartProductIds(items.map(item => String(item.id)));
       setCartItemCount(items.reduce((sum,item) => sum + Math.max(0,Number(item.quantity)||0),0));
     };
@@ -388,7 +390,7 @@ export function FloatingAssistant() {
           <header className="das-ai-header">
             <div className="das-ai-avatar" aria-hidden="true"><span>{isJack ? <ShoppingBag size={19}/> : <Sparkles size={19}/>}</span></div>
             <div className="das-ai-heading"><strong>{name}</strong><small>{isJack ? 'Shopping assistant' : 'DASMARKET support'} · Usually replies instantly</small></div>
-            {showCartButton && <button className="das-ai-cartbtn" type="button" aria-label={cartItemCount + " items in cart. Open cart"} onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("dasmarket:assistant-checkout")); }}><ShoppingCart size={18}/><span>{cartItemCount}</span></button>}
+            {showCartButton && <button className="das-ai-cartbtn" type="button" title="Open shopping cart" aria-label={cartItemCount + " items in cart. Open cart"} onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("dasmarket:assistant-checkout")); }}><ShoppingCart size={18}/><span>{cartItemCount}</span></button>}
             <button className="das-ai-iconbtn" type="button" aria-label="Start a new chat" onClick={resetChat}><RotateCcw size={17}/></button>
             <button className="das-ai-iconbtn" type="button" aria-label="Close chat" onClick={() => setOpen(false)}><X size={19}/></button>
           </header>
