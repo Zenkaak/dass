@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw } from 'lucide-react';
 import './floating-assistant.css';
 
-type AssistantProduct = { id: string; name: string; description?: string; price: number; currency: string; stock: number | null; image?: string | null };
+type AssistantProduct = { id: string; name: string; description?: string; price: number; currency: string; stock: number | null; image?: string | null; quantity?: number };
 type PendingSellerAction = { token: string; actionType: 'set_stock' | 'set_price'; productName: string; currentValue: number | null; nextValue: number; currency: string; expiresInMinutes: number };
 type AssistantContact = { phone?: string; whatsapp?: string; email?: string };
 type ChatMessage = { role: 'user' | 'assistant'; content: string; products?: AssistantProduct[]; shareUrl?: string; shareExpiresInDays?: number; pendingAction?: PendingSellerAction };
@@ -333,9 +333,9 @@ export function FloatingAssistant() {
                           <div className="das-ai-product-info">
                             <strong>{product.name}</strong>
                             <span>{new Intl.NumberFormat('en-KE', { style: 'currency', currency: product.currency || 'KES', maximumFractionDigits: 0 }).format(Number(product.price || 0))}</span>
-                            {product.stock === 0 ? <small>Out of stock</small> : product.stock == null ? <small>Stock not specified</small> : <small>Available</small>}
+                            {product.quantity ? <small>Original order quantity: {product.quantity}</small> : product.stock === 0 ? <small>Out of stock</small> : product.stock == null ? <small>Stock not specified</small> : <small>Available</small>}
                             <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('dasmarket:assistant-open-product', { detail: { productId: product.id } })); }}>View details</button>
-                            <button type="button" disabled={product.stock === 0 || addingProductIds.includes(product.id)} onClick={() => { setAddingProductIds(current => current.includes(product.id) ? current : [...current, product.id]); window.dispatchEvent(new CustomEvent('dasmarket:assistant-add-to-cart', { detail: { productId: product.id } })); }}>{addingProductIds.includes(product.id) ? 'Adding…' : 'Add to cart'}</button>
+                            <button type="button" disabled={product.stock === 0 || addingProductIds.includes(product.id)} onClick={() => { setAddingProductIds(current => current.includes(product.id) ? current : [...current, product.id]); window.dispatchEvent(new CustomEvent('dasmarket:assistant-add-to-cart', { detail: { productId: product.id, quantity: product.quantity || 1 } })); }}>{addingProductIds.includes(product.id) ? 'Adding…' : product.quantity && product.quantity > 1 ? `Add ${product.quantity} to cart` : 'Add to cart'}</button>
                           </div>
                         </article>
                       ))}
