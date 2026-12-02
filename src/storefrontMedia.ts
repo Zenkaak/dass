@@ -58,8 +58,15 @@ export function optimizeProductImageUrl(url: string, targetSize = 360): string {
   if (!raw || raw.startsWith('data:') || raw.startsWith('blob:') || raw.includes('X-Amz-Signature=')) return raw;
   try {
     const parsed = new URL(raw);
-    if (parsed.hostname.endsWith('jumia.is') && /\/unsafe\/fit-in\/\d+x\d+\//i.test(parsed.pathname)) {
-      parsed.pathname = parsed.pathname.replace(/\/unsafe\/fit-in\/\d+x\d+\//i, `/unsafe/fit-in/${targetSize}x${targetSize}/`);
+    const fitInMatch = parsed.hostname.endsWith('jumia.is')
+      ? parsed.pathname.match(/\/unsafe\/(?:trim\/)?fit-in\/(\d+)x(\d+)\/(?:filters:[^/]+\/)?/i)
+      : null;
+    if (fitInMatch) {
+      const safeSize = Math.max(120, Math.min(1200, Math.round(targetSize || 360)));
+      parsed.pathname = parsed.pathname.replace(
+        /\/unsafe\/(?:trim\/)?fit-in\/\d+x\d+\/(?:filters:[^/]+\/)?/i,
+        `/unsafe/trim/fit-in/${safeSize}x${safeSize}/`,
+      );
       return parsed.toString();
     }
     if (parsed.hostname === 'images.unsplash.com') {
@@ -91,7 +98,7 @@ export function isResizeCapableImageUrl(url: string): boolean {
   try {
     const parsed = new URL(raw);
     return (
-      (parsed.hostname.endsWith('jumia.is') && /\/unsafe\/fit-in\/\d+x\d+\//i.test(parsed.pathname)) ||
+      (parsed.hostname.endsWith('jumia.is') && /\/unsafe\/(?:trim\/)?fit-in\/\d+x\d+\//i.test(parsed.pathname)) ||
       parsed.hostname === 'images.unsplash.com' ||
       parsed.hostname === 'images.pexels.com' ||
       parsed.hostname === 'cdn.shopify.com'
@@ -106,9 +113,7 @@ export function buildProductImageSrcSet(
   widths: number[] = [240, 360, 540, 720],
 ): string | undefined {
   if (!isResizeCapableImageUrl(url)) return undefined;
-  const uniqueWidths = Array.from(new Set(widths.filter((w) => Number.isFinite(w) && w > 0))).sort(
-    (a, b) => a - b,
-  );
+  const uniqueWidths = Array.from(new Set(widths.filter((w) => Number.isFinite(w) && w > 0))).sort((a, b) => a - b);
   if (!uniqueWidths.length) return undefined;
   return uniqueWidths.map((w) => `${optimizeProductImageUrl(url, w)} ${w}w`).join(', ');
 }

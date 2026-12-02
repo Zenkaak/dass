@@ -21,6 +21,95 @@ export type StorefrontImageProps = {
   height?: number;
 };
 
+type TrimStyle = {
+  '--sf-img-tx': string;
+  '--sf-img-ty': string;
+  '--sf-img-scale': string;
+};
+
+function isSameOriginReadable(url: string): boolean {
+  if (!url || url === BLANK_PIXEL_SVG) return false;
+  if (url.startsWith('/') || url.startsWith('data:') || url.startsWith('blob:')) return true;
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URL(url, window.location.href).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+function detectUniformBorderTrim(img: HTMLImageElement): TrimStyle | null {
+  try {
+    if (!img.naturalWidth || !img.naturalHeight) return null;
+    const size = 48;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, size, size);
+    const { data } = ctx.getImageData(0, 0, size, size);
+
+    const isBorderPixel = (idx: number) => {
+      const a = data[idx + 3];
+      if (a < 20) return true;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const isWhite = r >= 242 && g >= 242 && b >= 242;
+      const isBlack = r <= 18 && g <= 18 && b <= 18;
+      return isWhite || isBlack;
+    };
+
+    const rowIsBorder = (y: number) => {
+      let borderCount = 0;
+      for (let x = 0; x < size; x++) {
+        if (isBorderPixel((y * size + x) * 4)) borderCount++;
+      }
+      return borderCount >= size - 2;
+    };
+
+    const colIsBorder = (x: number) => {
+      let borderCount = 0;
+      for (let y = 0; y < size; y++) {
+        if (isBorderPixel((y * size + x) * 4)) borderCount++;
+      }
+      return borderCount >= size - 2;
+    };
+
+    let top = 0;
+    let bottom = size - 1;
+    let left = 0;
+    let right = size - 1;
+
+    while (top < size * 0.35 && rowIsBorder(top)) top++;
+    while (bottom > size * 0.65 && rowIsBorder(bottom)) bottom--;
+    while (left < size * 0.35 && colIsBorder(left)) left++;
+    while (right > size * 0.65 && colIsBorder(right)) right--;
+
+    const contentW = (right - left + 1) / size;
+    const contentH = (bottom - top + 1) / size;
+    if (contentW < 0.35 || contentH < 0.35) return null;
+
+    const minContent = Math.min(contentW, contentH);
+    if (minContent >= 0.9) return null;
+
+    const scale = Math.min(2.1, 1 / minContent);
+    const cx = (left + right + 1) / (2 * size);
+    const cy = (top + bottom + 1) / (2 * size);
+    const tx = ((0.5 - cx) * 100).toFixed(2);
+    const ty = ((0.5 - cy) * 100).toFixed(2);
+
+    return {
+      '--sf-img-tx': `${tx}%`,
+      '--sf-img-ty': `${ty}%`,
+      '--sf-img-scale': scale.toFixed(3),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function StorefrontImage({
   src,
   alt,
@@ -40,11 +129,15 @@ export function StorefrontImage({
     () => Boolean(eager) || typeof IntersectionObserver === 'undefined',
   );
   const [loaded, setLoaded] = useState(false);
+  const [useRawFallback, setUseRawFallback] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [trimStyle, setTrimStyle] = useState<TrimStyle | null>(null);
 
   useEffect(() => {
     setFailed(false);
+    setUseRawFallback(false);
     setLoaded(false);
+    setTrimStyle(null);
   }, [rawSrc]);
 
   useEffect(() => {
@@ -75,15 +168,18 @@ export function StorefrontImage({
   }, [eager, inView, rootMargin]);
 
   const fallbackUrl = fallbackProductImage(fallbackLabel || alt || 'Product');
+  const optimizedUrl = rawSrc ? optimizeProductImageUrl(rawSrc, preferredWidth) : '';
   const activeUrl =
     !inView
       ? BLANK_PIXEL_SVG
       : failed || !rawSrc
         ? fallbackUrl
-        : optimizeProductImageUrl(rawSrc, preferredWidth) || fallbackUrl;
+        : useRawFallback
+          ? rawSrc
+          : optimizedUrl || rawSrc || fallbackUrl;
 
   const activeSrcSet =
-    inView && !failed && rawSrc
+    inView && !failed && !useRawFallback && rawSrc
       ? buildProductImageSrcSet(rawSrc, responsiveWidths)
       : undefined;
 
@@ -92,15 +188,20 @@ export function StorefrontImage({
     if (!el || !inView) return;
     if (el.complete && el.naturalWidth > 0 && activeUrl !== BLANK_PIXEL_SVG) {
       setLoaded(true);
+      if (isSameOriginReadable(activeUrl) && !failed) {
+        const nextTrim = detectUniformBorderTrim(el);
+        if (nextTrim) setTrimStyle(nextTrim);
+      }
     }
-  }, [activeUrl, inView]);
+  }, [activeUrl, inView, failed]);
 
   const stateClass = !inView ? 'is-pending' : loaded || failed || !rawSrc ? 'is-loaded' : 'is-loading';
 
   return (
     <img
       ref={imgRef}
-      className={['sf-lazy-img', stateClass, className].filter(Boolean).join(' ')}
+      className={['sf-lazy-img', stateClass, trimStyle ? 'is-trimmed' : '', className].filter(Boolean).join(' ')}
+      style={trimStyle as React.CSSProperties | undefined}
       src={activeUrl}
       srcSet={activeSrcSet}
       sizes={activeSrcSet ? sizes : undefined}
@@ -110,11 +211,22 @@ export function StorefrontImage({
       loading={eager ? 'eager' : 'lazy'}
       decoding="async"
       fetchPriority={eager ? 'high' : undefined}
-      onLoad={() => {
-        if (inView) setLoaded(true);
+      onLoad={(e) => {
+        if (inView) {
+          setLoaded(true);
+          if (isSameOriginReadable(activeUrl) && !failed) {
+            const nextTrim = detectUniformBorderTrim(e.currentTarget);
+            if (nextTrim) setTrimStyle(nextTrim);
+          }
+        }
       }}
       onError={() => {
-        if (inView && !failed && rawSrc) {
+        if (!inView || !rawSrc) return;
+        if (!useRawFallback && optimizedUrl && optimizedUrl !== rawSrc) {
+          setUseRawFallback(true);
+          return;
+        }
+        if (!failed) {
           setFailed(true);
           setLoaded(true);
         }

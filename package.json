@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "start": "node server.ts",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
-    "typecheck": "tsc -b --pretty false"
+    "typecheck": "tsc -b --pretty false",
+    "lint": "tsc -b --pretty false"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
