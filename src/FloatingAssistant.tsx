@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw } from 'lucide-react';
+import { MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw, ShoppingCart } from 'lucide-react';
 import './floating-assistant.css';
 
 type AssistantProduct = { id: string; name: string; description?: string; price: number; currency: string; stock: number | null; image?: string | null; quantity?: number };
@@ -68,6 +68,8 @@ export function FloatingAssistant() {
   const [loadingSavedChat, setLoadingSavedChat] = useState(false);
   const [confirmingActionToken, setConfirmingActionToken] = useState('');
   const [addingProductIds, setAddingProductIds] = useState<string[]>([]);
+  const [cartProductIds, setCartProductIds] = useState<string[]>([]);
+  const [cartItemCount, setCartItemCount] = useState(0);
   const [shopContact, setShopContact] = useState<AssistantContact | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login'|'signup'|'reset'>('login');
@@ -123,6 +125,45 @@ export function FloatingAssistant() {
   function openAuth(mode:'login'|'signup'|'reset'='login') {
     setAuthMode(mode);setAuthStep('details');setAuthOpen(true);setAuthError('');setAuthNotice('');setAuthCode('');setAuthPassword('');
   }
+
+  useEffect(() => {
+    const applyCart = (cart: Record<string, number>) => {
+      const entries = Object.entries(cart || {}).filter(([, quantity]) => Number(quantity) > 0);
+      setCartProductIds(entries.map(([id]) => id));
+      setCartItemCount(entries.reduce((sum, [, quantity]) => sum + Math.max(0, Number(quantity) || 0), 0));
+    };
+    const onCartUpdated = (event: Event) => applyCart((event as CustomEvent<{cart?:Record<string,number>}>).detail?.cart || {});
+    const onCartResult = (event: Event) => {
+      const detail = (event as CustomEvent<{productId?:string;success?:boolean}>).detail || {};
+      if (detail.success && detail.productId) setCartProductIds(current => current.includes(detail.productId!) ? current : [...current, detail.productId!]);
+      if (detail.productId) setAddingProductIds(current => current.filter(id => id !== detail.productId));
+    };
+    const onCartSnapshot = (event: Event) => {
+      const callback = (event as CustomEvent<{callback?:(value:any[])=>void}>).detail?.callback;
+      if (typeof callback === 'function') callback([]);
+    };
+    window.addEventListener('dasmarket:cart-updated', onCartUpdated);
+    window.addEventListener('dasmarket:assistant-cart-result', onCartResult);
+    window.addEventListener('dasmarket:assistant-cart-query', onCartSnapshot);
+    return () => {
+      window.removeEventListener('dasmarket:cart-updated', onCartUpdated);
+      window.removeEventListener('dasmarket:assistant-cart-result', onCartResult);
+      window.removeEventListener('dasmarket:assistant-cart-query', onCartSnapshot);
+    };
+  }, []);
+  useEffect(() => {
+    if (!open || !isJack) return;
+    let settled = false;
+    const finish = (items:any[]) => {
+      if (settled) return;
+      settled = true;
+      setCartProductIds(items.map(item => String(item.id)));
+      setCartItemCount(items.reduce((sum,item) => sum + Math.max(0,Number(item.quantity)||0),0));
+    };
+    window.dispatchEvent(new CustomEvent('dasmarket:assistant-cart-query', { detail: { callback: finish } }));
+    const timeout = window.setTimeout(() => finish([]), 500);
+    return () => { settled = true; window.clearTimeout(timeout); };
+  }, [open, isJack]);
 
   useEffect(() => {
     const onShare = (event: Event) => {
@@ -289,6 +330,7 @@ export function FloatingAssistant() {
           <header className="das-ai-header">
             <div className="das-ai-avatar" aria-hidden="true"><span>{isJack ? <ShoppingBag size={19}/> : <Sparkles size={19}/>}</span></div>
             <div className="das-ai-heading"><strong>{name}</strong><small>{isJack ? 'Shopping assistant' : 'DASMARKET support'} · Usually replies instantly</small></div>
+            {isJack && <button className="das-ai-cartbtn" type="button" aria-label={cartItemCount + " items in cart. Open cart"} onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("dasmarket:assistant-checkout")); }}><ShoppingCart size={18}/><span>{cartItemCount}</span></button>}
             <button className="das-ai-iconbtn" type="button" aria-label="Start a new chat" onClick={resetChat}><RotateCcw size={17}/></button>
             <button className="das-ai-iconbtn" type="button" aria-label="Close chat" onClick={() => setOpen(false)}><X size={19}/></button>
           </header>
@@ -335,7 +377,7 @@ export function FloatingAssistant() {
                             <span>{new Intl.NumberFormat('en-KE', { style: 'currency', currency: product.currency || 'KES', maximumFractionDigits: 0 }).format(Number(product.price || 0))}</span>
                             {product.quantity ? <small>Original order quantity: {product.quantity}</small> : product.stock === 0 ? <small>Out of stock</small> : product.stock == null ? <small>Stock not specified</small> : <small>Available</small>}
                             <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('dasmarket:assistant-open-product', { detail: { productId: product.id } })); }}>View details</button>
-                            <button type="button" disabled={product.stock === 0 || addingProductIds.includes(product.id)} onClick={() => { setAddingProductIds(current => current.includes(product.id) ? current : [...current, product.id]); window.dispatchEvent(new CustomEvent('dasmarket:assistant-add-to-cart', { detail: { productId: product.id, quantity: product.quantity || 1 } })); }}>{addingProductIds.includes(product.id) ? 'Adding…' : product.quantity && product.quantity > 1 ? `Add ${product.quantity} to cart` : 'Add to cart'}</button>
+                            <button type="button" disabled={product.stock === 0 || addingProductIds.includes(product.id) || cartProductIds.includes(product.id)} onClick={() => { setAddingProductIds(current => current.includes(product.id) ? current : [...current, product.id]); window.dispatchEvent(new CustomEvent('dasmarket:assistant-add-to-cart', { detail: { productId: product.id, quantity: product.quantity || 1 } })); }}>{cartProductIds.includes(product.id) ? 'In cart' : addingProductIds.includes(product.id) ? 'Adding…' : product.quantity && product.quantity > 1 ? `Add ${product.quantity} to cart` : 'Add to cart'}</button>
                           </div>
                         </article>
                       ))}
