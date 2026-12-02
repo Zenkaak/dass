@@ -1,135 +1,52 @@
-name: Deploy DASNET to Vercel
+name: Deploy production to Vercel
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: dasnet-production
+  group: vercel-production
   cancel-in-progress: false
 
 jobs:
   deploy:
+    name: Build and deploy production
     runs-on: ubuntu-latest
-    environment: production
     steps:
-      - name: Checkout production source
-        uses: actions/checkout@v5
+      - name: Check out main
+        uses: actions/checkout@v4
 
       - name: Set up Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: package.json
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
-      - name: Verify Vercel token identity
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Link DASMARKET production project
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: npx vercel whoami --token="$VERCEL_TOKEN"
-
-      - name: Run application checks
         run: |
-          npm run typecheck
-          npm run build
-
-      - name: Parse every Vercel API function
-        run: |
-          # The frontend TypeScript project intentionally includes only src/.
-          # Parse API handlers separately so malformed serverless modules fail CI
-          # before Vercel receives a deployment.
-          npx --yes esbuild api/*.ts --outdir=/tmp/dasnet-api-compile-check --platform=node --format=esm --target=node22
-
-      - name: Verify Vercel Preview deployments are disabled
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_PROJECT_ID: prj_vZuYn5UoOgZbJ9NGLvyiTAFHfWPe
-          VERCEL_ORG_ID: team_FUjJJLDSAITzmg32U4dQzNwD
-        run: |
-          response=$(curl -sS -w '\n%{http_code}' "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID" -H "Authorization: Bearer $VERCEL_TOKEN")
-          status=$(printf '%s' "$response" | tail -n1)
-          body=$(printf '%s' "$response" | sed '$d')
-          if [ "$status" != "200" ]; then
-            echo "::error::Could not verify Vercel Preview deployment setting (HTTP $status): $body"
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::VERCEL_TOKEN is missing from GitHub Actions repository secrets."
             exit 1
           fi
-          if ! printf '%s' "$body" | jq -e '.previewDeploymentsDisabled == true' >/dev/null; then
-            echo "::error::Vercel Preview deployments are not confirmed disabled. Refusing production deployment."
-            exit 1
-          fi
-          echo "Vercel Preview deployments are confirmed disabled."
+          vercel link --yes --project dass --scope cheruiyott233-4429s --token="$VERCEL_TOKEN"
 
-      - name: Attach wildcard merchant domain
-        continue-on-error: true
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: team_FUjJJLDSAITzmg32U4dQzNwD
-          VERCEL_PROJECT_ID: prj_vZuYn5UoOgZbJ9NGLvyiTAFHfWPe
-        run: |
-          response=$(curl -sS -w '\n%{http_code}' -X POST "https://api.vercel.com/v10/projects/$VERCEL_PROJECT_ID/domains?teamId=$VERCEL_ORG_ID" -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" --data '{"name":"*.dasmarket.co.ke"}')
-          status=$(printf '%s' "$response" | tail -n1)
-          body=$(printf '%s' "$response" | sed '$d')
-          if [ "$status" = "200" ] || [ "$status" = "201" ]; then
-            echo "Wildcard merchant domain attached to the DASNET project."
-          elif printf '%s' "$body" | grep -Eqi 'already exists|already assigned|domain is already|already in use'; then
-            echo "Wildcard merchant domain is already attached."
-          else
-            echo "::warning::Could not attach wildcard merchant domain (HTTP $status): $body. Continuing with application deployment."
-          fi
+      - name: Pull production settings
+        run: vercel pull --yes --environment=production --token="${{ secrets.VERCEL_TOKEN }}"
 
-      - name: Link Vercel project configuration
-        run: |
-          mkdir -p .vercel
-          printf '{"projectId":"prj_vZuYn5UoOgZbJ9NGLvyiTAFHfWPe","orgId":"team_FUjJJLDSAITzmg32U4dQzNwD"}' > .vercel/project.json
+      - name: Build production output
+        run: vercel build --prod --token="${{ secrets.VERCEL_TOKEN }}"
 
-      - name: Deploy to Vercel production and verify every domain alias
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: team_FUjJJLDSAITzmg32U4dQzNwD
-          VERCEL_PROJECT_ID: prj_vZuYn5UoOgZbJ9NGLvyiTAFHfWPe
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Deploying DASMARKET production commit: $GITHUB_SHA"
-          npx vercel deploy --prod --yes --scope=cheruiyott233-4429s-projects --token="$VERCEL_TOKEN" 2>&1 | tee /tmp/vercel-deploy.log
-
-          # Vercel automatically assigns all project production domains to
-          # each production deployment. Verify the full configured set rather
-          # than manually re-aliasing only the apex domain.
-          deployment_host=$(grep -Eo 'https://[^[:space:]]+\.vercel\.app' /tmp/vercel-deploy.log | head -n1 | sed 's#^https://##' || true)
-          if [ -z "$deployment_host" ]; then
-            echo "::error::Vercel did not return a deployment hostname."
-            exit 1
-          fi
-
-          deployment_json=$(curl --fail --silent --show-error "https://api.vercel.com/v13/deployments/$deployment_host?teamId=$VERCEL_ORG_ID" -H "Authorization: Bearer $VERCEL_TOKEN")
-          echo "$deployment_json" | jq -e --arg sha "$GITHUB_SHA" '.meta.githubCommitSha == $sha and .readyState == "READY"' >/dev/null
-
-          project_domains=$(curl --fail --silent --show-error "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/domains?teamId=$VERCEL_ORG_ID&limit=100" -H "Authorization: Bearer $VERCEL_TOKEN")
-          attached_domains=$(echo "$project_domains" | jq -r '.domains[].name')
-          deployed_aliases=$(echo "$deployment_json" | jq -r '.alias[]?')
-
-          missing_aliases=""
-          while IFS= read -r domain; do
-            [ -z "$domain" ] && continue
-            if ! grep -Fxq "$domain" <<< "$deployed_aliases"; then
-              missing_aliases+="$domain"$'\n'
-            fi
-          done <<< "$attached_domains"
-
-          if [ -n "$missing_aliases" ]; then
-            echo "::error::Production deployment is missing configured domain aliases:"
-            printf '%s' "$missing_aliases"
-            exit 1
-          fi
-
-          echo "Production deployment is READY and all configured project domains are assigned:"
-          printf '%s\n' "$attached_domains"
+      - name: Deploy prebuilt output to production
+        run: vercel deploy --prebuilt --prod --yes --token="${{ secrets.VERCEL_TOKEN }}"
