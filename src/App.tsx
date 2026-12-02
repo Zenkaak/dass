@@ -275,12 +275,28 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
     window.dispatchEvent(new CustomEvent('dasmarket:assistant-share-link-error',{detail:{message:error?.message||'Could not create a cart link.'}}));
    }
   };
+  const onAssistantBuyerAuthenticated=(event:Event)=>{
+   const detail=(event as CustomEvent<{customer?:any}>).detail||{};
+   const activeSlug=slugRef.current;
+   if(!activeSlug)return;
+   fetch('/api/buyer-auth?action=session&slug='+encodeURIComponent(activeSlug),{credentials:'same-origin',cache:'no-store'})
+    .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Buyer session could not be confirmed.');return data.customer;})
+    .then(customer=>{
+     if(!customer)return;
+     setBuyerCustomer(customer);
+     try{sessionStorage.setItem('dasnet-buyer-session-'+getCartScopeKey(activeSlug),JSON.stringify({id:customer.id,name:customer.name,phone:customer.phone,email:customer.email,address:customer.address,alternativePhone:customer.alternativePhone}));}catch{}
+     setBuyerAuthChecked(true);
+     void hydrateServerCart(activeSlug);
+    })
+    .catch(error=>console.warn('Jack buyer session refresh failed:',error));
+  };
+  window.addEventListener('dasmarket:buyer-authenticated',onAssistantBuyerAuthenticated);
   window.addEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
   window.addEventListener('dasmarket:assistant-signin',openAssistantSignIn);
   window.addEventListener('dasmarket:assistant-signup',openAssistantSignUp);
   window.addEventListener('dasmarket:assistant-share-cart',createAssistantCartShare);
   return()=>{
-   window.removeEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
+   window.removeEventListener('dasmarket:buyer-authenticated',onAssistantBuyerAuthenticated);\n   window.removeEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
    window.removeEventListener('dasmarket:assistant-signin',openAssistantSignIn);
    window.removeEventListener('dasmarket:assistant-signup',openAssistantSignUp);
    window.removeEventListener('dasmarket:assistant-share-cart',createAssistantCartShare);
