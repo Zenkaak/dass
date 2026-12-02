@@ -54,16 +54,6 @@ export function FloatingAssistant() {
     return path.length ? path[0] : '';
   }, []);
 
-  const checkoutPath = useMemo(() => {
-    const host = window.location.hostname.toLowerCase();
-    const platformHost = PLATFORM_HOSTS.has(host) || host.endsWith('.vercel.app') || host.endsWith('.run.app') || host.endsWith('.googleusercontent.com') || host.endsWith('.aistudio.google.com');
-    return platformHost && shopSlug ? '/' + encodeURIComponent(shopSlug) + '/checkout/delivery' : '/checkout/delivery';
-  }, [shopSlug]);
-  const buyerLoginPath = useMemo(() => {
-    const host = window.location.hostname.toLowerCase();
-    const platformHost = PLATFORM_HOSTS.has(host) || host.endsWith('.vercel.app') || host.endsWith('.run.app') || host.endsWith('.googleusercontent.com') || host.endsWith('.aistudio.google.com');
-    return platformHost && shopSlug ? '/' + encodeURIComponent(shopSlug) + '/buyer-login' : '/buyer-login';
-  }, [shopSlug]);
   const persistenceKey = useMemo(() => 'das-ai-save-' + assistant + '-' + (shopSlug || 'platform'), [assistant, shopSlug]);
   const [saveConversation, setSaveConversation] = useState(() => {
     try { return localStorage.getItem('das-ai-save-' + assistant + '-' + (shopSlug || 'platform')) === 'yes'; } catch { return false; }
@@ -282,7 +272,7 @@ export function FloatingAssistant() {
           </div>
           {messages.length === 1 && (
             <div className="das-ai-prompts">
-              {(isJack ? ['Show me available products','Help me compare products','What would you recommend?'] : ['How do I create a shop?','Help with payments','I need account support']).map(prompt => <button key={prompt} type="button" onClick={() => sendMessage(prompt)}>{prompt}</button>)}
+              {(isJack ? ['Show me available products','Help me compare products','What are your delivery options?'] : ['How do I create a shop?','Help with payments','I need account support']).map(prompt => <button key={prompt} type="button" onClick={() => sendMessage(prompt)}>{prompt}</button>)}
             </div>
           )}
           {!isJack && (
@@ -294,24 +284,10 @@ export function FloatingAssistant() {
             </div>
           )}
           {isJack && (
-            <div className="das-ai-checkout">
-              <button className="das-ai-guided-checkout" type="button" onClick={() => sendMessage('Please guide me through checkout step by step. Help me review my cart and choose delivery and payment, then take me to the secure checkout to confirm and pay.')}>
-                <Sparkles size={15}/> Complete checkout with Jack
-              </button>
-              <button className="das-ai-share-cart" type="button" onClick={() => window.dispatchEvent(new CustomEvent('dasmarket:assistant-share-cart'))}>
-                <MessageCircle size={14}/> Share cart link
-              </button>
-              <a className="das-ai-direct-checkout" href={checkoutPath} onClick={event => {
-                event.preventDefault();
-                window.dispatchEvent(new CustomEvent('dasmarket:assistant-checkout'));
-              }}>
-                <ShoppingBag size={15}/> Continue to secure checkout
-              </a>
-              <small>Jack can guide you, but your personal details and payment are completed securely in the shop checkout.</small>
-              <a className="das-ai-account-link" href={buyerLoginPath} onClick={event => {
-                event.preventDefault();
-                window.dispatchEvent(new CustomEvent('dasmarket:assistant-signin'));
-              }}>Sign in to check orders or manage your account</a>
+            <div className="das-ai-account-actions">
+              <span>Already have an account?</span>
+              <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('dasmarket:assistant-signin')); }}>Sign in</button>
+              <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('dasmarket:assistant-signup')); }}>Create account</button>
             </div>
           )}
           {shopContact && (shopContact.whatsapp || shopContact.phone || shopContact.email) ? (
