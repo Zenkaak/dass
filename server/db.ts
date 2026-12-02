@@ -50,6 +50,18 @@ export function ensureRuntimeSchema(sql: any): Promise<void> {
         updated_at timestamptz NOT NULL DEFAULT now()
       )`;
       await sql`CREATE INDEX IF NOT EXISTS ai_conversations_user_recent_idx ON public.ai_conversations (user_id, tenant_id, assistant_key, updated_at DESC)`;
+      await sql`CREATE TABLE IF NOT EXISTS public.ai_pending_actions (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+        token_hash text NOT NULL UNIQUE,
+        action_type text NOT NULL CHECK (action_type IN ('set_stock','set_price')),
+        payload jsonb NOT NULL,
+        expires_at timestamptz NOT NULL,
+        confirmed_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS ai_pending_actions_expiry_idx ON public.ai_pending_actions (expires_at)`;
       await sql`ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS cash_on_pickup_enabled boolean NOT NULL DEFAULT false`;
       await sql`CREATE TABLE IF NOT EXISTS public.tenant_email_configs (tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,encrypted_config jsonb NOT NULL,from_email text NOT NULL,reply_to_email text NOT NULL,notification_email text,enabled boolean NOT NULL DEFAULT true,updated_at timestamptz NOT NULL DEFAULT now())`;
       await sql`ALTER TABLE public.tenant_email_configs ADD COLUMN IF NOT EXISTS notification_email text`;
