@@ -344,7 +344,9 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
   };
   window.addEventListener('dasmarket:assistant-cart-query',assistantCartQuery);
   const addAssistantProduct=(event:Event)=>{
-   const productId=String((event as CustomEvent<{productId?:string}>).detail?.productId||'').trim();
+   const detail=(event as CustomEvent<{productId?:string;quantity?:number}>).detail||{};
+   const productId=String(detail.productId||'').trim();
+   const requestedQuantity=Math.max(1,Math.min(99,Math.floor(Number(detail.quantity)||1)));
    const activeSlug=slugRef.current;
    const report=(success:boolean,message:string,productName?:string)=>window.dispatchEvent(new CustomEvent('dasmarket:assistant-cart-result',{detail:{productId,success,message,productName}}));
    if(!productId||!activeSlug){report(false,'I could not identify this shop or product. Please try again.');return;}
