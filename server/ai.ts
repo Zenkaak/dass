@@ -308,7 +308,11 @@ export default async function handler(req: any, res: any) {
     if (assistant === 'jack') {
       const shop = await resolveShop(sql, req, safeText(body.shopSlug, 60));
       if (!shop) return send(res, 404, { error: 'This shop could not be found. Please refresh the storefront and try again.' });
-      const query = history[history.length - 1].content;
+      const query = history[history.length - 1].content.trim();
+      // Keep casual greetings free: do not call OpenRouter or load catalogue items until the shopper asks for help.
+      if (/^(?:hi|hey|hello|hiya|hallo|good\s+(?:morning|afternoon|evening)|howdy|😊|👋)[!.?,\s]*$/i.test(query)) {
+        return send(res, 200, { ok: true, assistant, reply: 'Hi! 👋 I’m Jack. What would you like help with today?', products: [], contact: null, conversationId: null });
+      }
       const [siteRows, buyer] = await Promise.all([
         sql`SELECT description,whatsapp_number,contact_phone,contact_email,terms_and_conditions,privacy_policy,return_policy,delivery_policy,delivery_home_fee_minor,delivery_pickup_fee_minor,cash_on_delivery_enabled,cash_on_pickup_enabled,storefront_faqs FROM public.sites WHERE tenant_id=${shop.id} LIMIT 1`,
         getBuyer(sql, req, shop.id),
@@ -339,13 +343,7 @@ export default async function handler(req: any, res: any) {
             OR COALESCE(metadata->>'category','') ILIKE ${'%' + query.slice(0, 70) + '%'})
         ORDER BY created_at DESC LIMIT 12
       `;
-      const fallbackProducts = products.length ? products : await sql`
-        SELECT id, name, slug, description, price_minor, currency, stock_quantity, images,
-               COALESCE(metadata->>'category','') AS category
-        FROM public.products WHERE tenant_id=${shop.id} AND is_active=true
-        ORDER BY created_at DESC LIMIT 8
-      `;
-      const catalogue = fallbackProducts.map((p: any) => ({
+      const catalogue = products.map((p: any) => ({
         id: p.id, name: p.name, slug: p.slug, description: safeText(p.description, 500),
         price: Number(p.price_minor) / 100, currency: String(p.currency || 'KES'),
         stock: p.stock_quantity, category: p.category,
