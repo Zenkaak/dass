@@ -4,6 +4,7 @@ import './floating-assistant.css';
 
 type AssistantProduct = { id: string; name: string; description?: string; price: number; currency: string; stock: number | null; image?: string | null };
 type PendingSellerAction = { token: string; actionType: 'set_stock' | 'set_price'; productName: string; currentValue: number | null; nextValue: number; currency: string; expiresInMinutes: number };
+type AssistantContact = { phone?: string; whatsapp?: string; email?: string };
 type ChatMessage = { role: 'user' | 'assistant'; content: string; products?: AssistantProduct[]; shareUrl?: string; shareExpiresInDays?: number; pendingAction?: PendingSellerAction };
 function containsCredentialInput(value: string) {
   return /^\s*\d{6}\s*$/.test(value)
@@ -70,6 +71,7 @@ export function FloatingAssistant() {
   const [conversationId, setConversationId] = useState('');
   const [loadingSavedChat, setLoadingSavedChat] = useState(false);
   const [confirmingActionToken, setConfirmingActionToken] = useState('');
+  const [shopContact, setShopContact] = useState<AssistantContact | null>(null);
 
   useEffect(() => {
     const onShare = (event: Event) => {
@@ -176,6 +178,7 @@ export function FloatingAssistant() {
         } catch { /* Product text and price remain available if image lookup is unavailable. */ }
       }
       if (data.conversationId) setConversationId(String(data.conversationId));
+      if (data.contact && typeof data.contact === 'object') setShopContact(data.contact);
       if (data.persistenceWarning) setError(String(data.persistenceWarning));
       setMessages(current => [...current, { role: 'assistant', content: String(data.reply), products, pendingAction: data.pendingAction || undefined }]);
     } catch (e: any) {
@@ -309,6 +312,17 @@ export function FloatingAssistant() {
               }}>Sign in to check orders or manage your account</a>
             </div>
           )}
+          {shopContact && (shopContact.whatsapp || shopContact.phone || shopContact.email) ? (
+            <div className="das-ai-human-handover">
+              <span>{isJack ? 'Need a person? Contact the seller:' : 'Need a person? Contact DASMARKET support:'}</span>
+              {(shopContact.whatsapp || shopContact.phone) ? (() => {
+                const raw = String(shopContact.whatsapp || shopContact.phone || '').replace(/[^0-9]/g, '');
+                const wa = raw.startsWith('0') ? '254' + raw.slice(1) : raw.length === 9 ? '254' + raw : raw;
+                return wa ? <a href={'https://wa.me/' + wa} target="_blank" rel="noopener noreferrer">WhatsApp</a> : null;
+              })() : null}
+              {shopContact.email ? <a href={'mailto:' + shopContact.email}>Email</a> : null}
+            </div>
+          ) : null}
           {error && <div className="das-ai-error" role="alert">{error}</div>}
           <form className="das-ai-compose" onSubmit={e => { e.preventDefault(); void sendMessage(); }}>
             <input ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)} placeholder={isJack ? 'Ask Jack about this shop…' : 'Ask DasBot anything…'} maxLength={1800} aria-label="Your message" />
