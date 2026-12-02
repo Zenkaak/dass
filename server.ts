@@ -43,6 +43,12 @@ async function startServer() {
     { default: platformAdminHandler },
     { default: storeHandler },
     { default: storefrontHandler },
+    {
+      handleSeoRobots,
+      handleSeoSitemap,
+      handleSeoShopLogo,
+      applyServerSeoToHtml,
+    },
   ] = await Promise.all([
     import('./server/ai.ts'),
     import('./api/auth.ts'),
@@ -57,6 +63,7 @@ async function startServer() {
     import('./api/platform-admin.ts'),
     import('./api/store.ts'),
     import('./api/storefront.ts'),
+    import('./server/seo.ts'),
   ]);
 
   const app = express();
@@ -262,6 +269,18 @@ async function startServer() {
     });
   });
 
+  app.get('/robots.txt', wrap(handleSeoRobots));
+  app.get('/sitemap.xml', (req, res, next) =>
+    wrap((r, s) => handleSeoSitemap(r, s, 'index'))(req, res, next),
+  );
+  app.get('/sitemap-categories.xml', (req, res, next) =>
+    wrap((r, s) => handleSeoSitemap(r, s, 'categories'))(req, res, next),
+  );
+  app.get('/sitemap-products.xml', (req, res, next) =>
+    wrap((r, s) => handleSeoSitemap(r, s, 'products'))(req, res, next),
+  );
+  app.get('/shop-logo.jpg', wrap(handleSeoShopLogo));
+
   async function customizePwaHtml(rawHtml: string, req: express.Request): Promise<string> {
     const host = getRequestHost(req);
     const pathname = (req.originalUrl || req.url || '/').split('?')[0];
@@ -329,7 +348,7 @@ async function startServer() {
       );
     }
 
-    return html;
+    return applyServerSeoToHtml(html, req);
   }
 
   if (!isProduction) {

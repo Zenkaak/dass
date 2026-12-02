@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/storefront.ts": {
+      "includeFiles": "dist/index.html"
+    }
+  },
   "rewrites": [
     {
       "source": "/api/ai",
@@ -15,6 +20,46 @@
     {
       "source": "/api/payments",
       "destination": "/api/commerce?group=payments"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api/storefront?seo=robots"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/storefront?seo=sitemap"
+    },
+    {
+      "source": "/sitemap-categories.xml",
+      "destination": "/api/storefront?seo=sitemap-categories"
+    },
+    {
+      "source": "/sitemap-products.xml",
+      "destination": "/api/storefront?seo=sitemap-products"
+    },
+    {
+      "source": "/shop-logo.jpg",
+      "destination": "/api/storefront?seo=logo"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "[a-z0-9-]+\\.dasmarket\\.co\\.ke|(www\\.)?blackhole\\.co\\.ke"
+        }
+      ],
+      "missing": [
+        {
+          "type": "host",
+          "value": "(www|app|mambu)\\.dasmarket\\.co\\.ke"
+        }
+      ],
+      "destination": "/api/storefront?seo=html&path=/"
+    },
+    {
+      "source": "/((?!api/|assets/|boot\\.js|seo-pages\\.css|icon\\.svg|apple-touch-icon\\.png|pwa-|manifest|sw\\.js|workbox-|create-online-store|ecommerce-platform|sell-online-with-mpesa|custom-domain-online-store|online-store-management|contact|terms|privacy).+)",
+      "destination": "/api/storefront?seo=html&path=/$1"
     },
     {
       "source": "/((?!api/|assets/).*)",

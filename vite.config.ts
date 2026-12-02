@@ -1,10 +1,27 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function dynamicHostSeoBuildCleanup() {
+  return {
+    name: 'dynamic-host-seo-cleanup',
+    closeBundle() {
+      for (const file of ['robots.txt', 'sitemap.xml']) {
+        const target = path.resolve(process.cwd(), 'dist', file);
+        if (fs.existsSync(target)) {
+          fs.rmSync(target, { force: true });
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
+    dynamicHostSeoBuildCleanup(),
     VitePWA({
       registerType: 'autoUpdate',
       manifest: false,

@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
 import { ensureRuntimeSchema, getDb } from '../server/db.js';
+import {
+  handleSeoRobots,
+  handleSeoSitemap,
+  handleSeoShopLogo,
+  handleSeoHtmlRequest,
+} from '../server/seo.js';
 
 const send=(res:any,s:number,b:unknown)=>res.status(s).json(b);
 const db=()=>getDb();
@@ -59,11 +65,21 @@ function productOut(p:any,includeMetadata=false){
 
 export default async function handler(req:any,res:any){
  res.setHeader('Vary','Host');
+ const seoMode=String(req.query?.seo||'').toLowerCase().trim();
+ if(req.method==='GET'&&seoMode){
+  if(seoMode==='robots')return handleSeoRobots(req,res);
+  if(seoMode==='sitemap')return handleSeoSitemap(req,res,'index');
+  if(seoMode==='sitemap-categories')return handleSeoSitemap(req,res,'categories');
+  if(seoMode==='sitemap-products')return handleSeoSitemap(req,res,'products');
+  if(seoMode==='logo')return handleSeoShopLogo(req,res);
+  if(seoMode==='html')return handleSeoHtmlRequest(req,res);
+ }
  if(req.method!=='GET'){res.setHeader('Allow','GET');return send(res,405,{error:'Method not allowed'});}
  try{
   const sql=db();
   let slug=String(req.query?.slug||'').toLowerCase().trim();
   const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim().split(':')[0].toLowerCase();
+  const bareHost=host.replace(/^www\./,'');
   if(String(req.query?.manifest||'')==='1'){
    const kind=String(req.query?.type||'store');
    const icons=[
@@ -86,7 +102,7 @@ export default async function handler(req:any,res:any){
    const custom=Boolean(host&&host!=='dasmarket.co.ke'&&host!=='www.dasmarket.co.ke'&&!host.endsWith('.dasmarket.co.ke')&&!host.endsWith('.vercel.app')&&!host.endsWith('.run.app')&&!host.endsWith('.googleusercontent.com')&&!host.endsWith('.aistudio.google.com')&&host!=='localhost'&&host!=='127.0.0.1');
    let manifestRows:any[]=[];
    if(custom){
-    manifestRows=await sql`SELECT t.name,t.slug,s.description,s.theme FROM public.domains d JOIN public.tenants t ON t.id=d.tenant_id LEFT JOIN public.sites s ON s.tenant_id=t.id WHERE lower(d.hostname)=${host} AND (d.verified_at IS NOT NULL OR d.verification_data->>'storefrontVerified'='true') AND COALESCE(d.status,'pending') IN ('active','pending') AND t.status IN ('trial','active') LIMIT 1`;
+    manifestRows=await sql`SELECT t.name,t.slug,s.description,s.theme FROM public.domains d JOIN public.tenants t ON t.id=d.tenant_id LEFT JOIN public.sites s ON s.tenant_id=t.id WHERE lower(d.hostname) IN (${host},${bareHost}) AND (d.verified_at IS NOT NULL OR d.verification_data->>'storefrontVerified'='true') AND COALESCE(d.status,'pending') IN ('active','pending') AND t.status IN ('trial','active') ORDER BY (lower(d.hostname)=${host}) DESC LIMIT 1`;
    }else{
     storeSlug=tenantSub||storeSlug;
     if(storeSlug)manifestRows=await sql`SELECT t.name,t.slug,s.description,s.theme FROM public.tenants t LEFT JOIN public.sites s ON s.tenant_id=t.id WHERE lower(t.slug)=${storeSlug} AND t.status IN ('trial','active') LIMIT 1`;
@@ -100,7 +116,7 @@ export default async function handler(req:any,res:any){
   }
   const customHost=Boolean(host&&host!=='dasmarket.co.ke'&&host!=='www.dasmarket.co.ke'&&!host.endsWith('.dasmarket.co.ke')&&!host.endsWith('.vercel.app')&&!host.endsWith('.run.app')&&!host.endsWith('.googleusercontent.com')&&!host.endsWith('.aistudio.google.com')&&host!=='localhost'&&host!=='127.0.0.1');
   if(customHost){
-   const mapped=await sql`SELECT t.slug FROM public.domains d JOIN public.tenants t ON t.id=d.tenant_id WHERE lower(d.hostname)=${host} AND (d.verified_at IS NOT NULL OR d.verification_data->>'storefrontVerified'='true') AND COALESCE(d.status,'pending') IN ('active','pending') AND t.status IN ('trial','active') LIMIT 1`;
+   const mapped=await sql`SELECT t.slug FROM public.domains d JOIN public.tenants t ON t.id=d.tenant_id WHERE lower(d.hostname) IN (${host},${bareHost}) AND (d.verified_at IS NOT NULL OR d.verification_data->>'storefrontVerified'='true') AND COALESCE(d.status,'pending') IN ('active','pending') AND t.status IN ('trial','active') ORDER BY (lower(d.hostname)=${host}) DESC LIMIT 1`;
    const mappedSlug=String(mapped[0]?.slug||'');
    if(!mappedSlug||(slug&&slug!==mappedSlug)){res.setHeader('Cache-Control','no-store');return send(res,404,{error:'This domain is not connected to this shop.'});}
    slug=mappedSlug;

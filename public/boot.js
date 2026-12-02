@@ -1,3 +1,4 @@
+// Synchronous storefront pre-hydration SEO & boot shell
 (function () {
   try {
     var host = location.hostname.toLowerCase();
@@ -67,6 +68,23 @@
     link.href = href;
 
     if (storefront) {
+      var bareHost = host.replace(/^www\./, '');
+      var canonicalOrigin = bareHost === 'blackhole.co.ke' ? 'https://blackhole.co.ke' : location.origin;
+      var canonicalLink = document.querySelector('link[rel="canonical"]');
+      if (canonicalLink) canonicalLink.setAttribute('href', canonicalOrigin + location.pathname);
+      var ogUrl = document.querySelector('meta[property="og:url"]');
+      if (ogUrl) ogUrl.setAttribute('content', canonicalOrigin + location.pathname);
+      if (bareHost === 'blackhole.co.ke') {
+        var ogSite = document.querySelector('meta[property="og:site_name"]');
+        var appMeta = document.querySelector('meta[name="application-name"]');
+        var appleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+        if (ogSite) ogSite.setAttribute('content', 'KINGSLEY COLLECTION');
+        if (appMeta) appMeta.setAttribute('content', 'KINGSLEY COLLECTION');
+        if (appleMeta) appleMeta.setAttribute('content', 'KINGSLEY COLLECTION');
+        if (!window.__dasmarketSeoActive) {
+          document.title = 'KINGSLEY COLLECTION | Online Shopping for Electronics, Fashion, Phones & Home';
+        }
+      }
       fetch(href, { cache: 'no-store' })
         .then(function (response) {
           return response.ok ? response.json() : null;
@@ -76,9 +94,13 @@
           var appName = manifest.name || manifest.short_name || 'Shop';
           var appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
           var applicationName = document.querySelector('meta[name="application-name"]');
+          var ogSiteName = document.querySelector('meta[property="og:site_name"]');
           if (appleTitle) appleTitle.setAttribute('content', appName);
           if (applicationName) applicationName.setAttribute('content', appName);
-          document.title = appName;
+          if (ogSiteName) ogSiteName.setAttribute('content', appName);
+          if (!window.__dasmarketSeoActive) {
+            document.title = appName + ' | Online Shopping for Electronics, Fashion, Phones & Home';
+          }
         })
         .catch(function () {});
     }

@@ -4,7 +4,6 @@ import { fallbackProductImage, type LiveProduct } from './storefrontMedia';
 import { StorefrontImage } from './StorefrontImage';
 
 export { fallbackProductImage, type LiveProduct };
-
 async function readJsonSafe(response: Response) {
   const raw = await response.text();
   let data: any = {};
@@ -359,7 +358,11 @@ export function StorefrontProductDetail({
                 aria-label="Read full product description"
                 style={{ display: '-webkit-box', width: '100%', maxHeight: 'none', overflow: 'hidden', padding: 0, border: 0, background: 'transparent', color: '#454c51', textAlign: 'left', fontFamily: 'inherit', fontSize: 14, fontWeight: 400, lineHeight: 1.5, WebkitBoxOrient: 'vertical', WebkitLineClamp: 4, cursor: 'pointer' } as React.CSSProperties}
               >
-                {product.description || 'The seller has not added a product description yet.'}
+                {(product.description || 'The seller has not added a product description yet.')
+                  .replace(/\*\*([^*]+)\*\*/g, '$1')
+                  .replace(/\r?\n+\s*(?:Key Features|Specifications)\s*\r?\n+/gi, ' ')
+                  .replace(/\s+/g, ' ')
+                  .trim()}
               </button>
             </section>
 

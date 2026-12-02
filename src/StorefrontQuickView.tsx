@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Heart, ShieldCheck, Star, X } from 'lucide-react';
 import { type LiveProduct } from './storefrontMedia';
 import { StorefrontImage } from './StorefrontImage';
-
 export function StorefrontQuickView({
   product,
   shopName,
@@ -208,7 +207,11 @@ export function StorefrontQuickView({
 
             <div className="sf-qv-desc">
               {(() => {
-                const raw = (product.description || '').replace(/\s+/g, ' ').trim();
+                const raw = (product.description || '')
+                  .replace(/\*\*([^*]+)\*\*/g, '$1')
+                  .replace(/\r?\n+\s*(?:Key Features|Specifications)\s*\r?\n+/gi, ' ')
+                  .replace(/\s+/g, ' ')
+                  .trim();
                 if (!raw) return `Sold by ${shopName}. Open full details for specifications and delivery options.`;
                 if (raw.length <= 140) return raw;
                 const slice = raw.slice(0, 140);
