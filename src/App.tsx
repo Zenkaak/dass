@@ -77,6 +77,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
  const [slug,setSlug]=useState(initialSlug);
  const slugRef=useRef<string>(initialSlug);
  slugRef.current=slug;
+ useEffect(()=>{if(slug)window.dispatchEvent(new CustomEvent('dasmarket:shop-resolved',{detail:{slug}}));},[slug]);
  const initialCartScope=getCartScopeKey(initialSlug);
  const cartScopeRef=useRef<string>(initialCartScope);
  const cachedStorefront=useMemo(()=>readCachedStorefront(slug||('host:'+window.location.hostname.toLowerCase())),[slug]);
