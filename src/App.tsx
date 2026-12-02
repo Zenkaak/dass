@@ -169,6 +169,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
   const resolvedNext=sanitizeCartMap(typeof nextOrUpdater==='function'?nextOrUpdater(cartRef.current):nextOrUpdater);
   cartRef.current=resolvedNext;
   setCart(resolvedNext);
+  window.dispatchEvent(new CustomEvent('dasmarket:cart-updated',{detail:{cart:resolvedNext}}));
   const activeCustomer=buyerCustomerRef.current;
   const activeSlug=slugRef.current;
   if(activeCustomer?.phone&&activeSlug){
