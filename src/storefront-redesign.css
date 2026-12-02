@@ -3842,21 +3842,33 @@ button.sf-progress-step:hover {
   gap: 12px;
 }
 
-.sf-account-topbar-left,
+.sf-account-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .sf-account-topbar-right {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .sf-account-mobile-trigger {
   display: none;
+  flex-shrink: 0;
 }
 
 .sf-account-brand {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   border: 0;
   background: transparent;
   padding: 0;
@@ -3866,9 +3878,37 @@ button.sf-progress-step:hover {
   color: var(--sf-ink);
 }
 
+.sf-account-brand .sf-brand-mark {
+  flex-shrink: 0;
+}
+
+.sf-account-brand-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sf-account-back-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.sf-account-back-short {
+  display: none;
+}
+
+.sf-account-cart-btn {
+  min-height: 36px;
+  padding: 0 10px;
+}
+
 .sf-account-avatar-btn {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   border-radius: 6px;
   border: 1px solid var(--sf-line-strong);
   background: var(--sf-primary-bg);
@@ -6015,6 +6055,59 @@ button.sf-progress-step:hover {
 
   .sf-result-count {
     font-size: 11px;
+  }
+
+  .sf-account-topbar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .sf-account-topbar-left {
+    gap: 8px;
+  }
+
+  .sf-account-topbar-right {
+    gap: 6px;
+  }
+
+  .sf-account-brand {
+    gap: 7px;
+    font-size: 14.5px;
+  }
+
+  .sf-account-brand .sf-brand-mark {
+    width: 30px;
+    height: 30px;
+  }
+
+  .sf-account-back-btn {
+    min-height: 34px;
+    padding: 0 9px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+
+  .sf-account-back-full {
+    display: none;
+  }
+
+  .sf-account-back-short {
+    display: inline;
+  }
+
+  .sf-account-topbar-right .sf-icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .sf-account-cart-btn {
+    min-height: 34px;
+    padding: 0 9px 0 6px;
+  }
+
+  .sf-account-avatar-btn {
+    width: 34px;
+    height: 34px;
   }
 
   .sf-faq-list,

@@ -925,18 +925,20 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
        </button>
        <button type="button" className="sf-account-brand" onClick={()=>navigateBuyerPage('account')}>
         <span className="sf-brand-mark"><ShoppingBag size={17}/></span>
-        <span>{shop?.name||'My Account'}</span>
+        <span className="sf-account-brand-name">{shop?.name||'My Account'}</span>
        </button>
       </div>
       <div className="sf-account-topbar-right">
-       <button type="button" className="sf-btn sf-btn-secondary" style={{minHeight:36,padding:'0 12px',fontSize:13}} onClick={()=>navigateBuyerPage('store')}>
-        <Store size={15}/> Back to shop
+       <button type="button" className="sf-btn sf-btn-secondary sf-account-back-btn" onClick={()=>navigateBuyerPage('store')} aria-label="Back to shop">
+        <Store size={15}/>
+        <span className="sf-account-back-full">Back to shop</span>
+        <span className="sf-account-back-short" aria-hidden="true">Shop</span>
        </button>
        <button type="button" className="sf-icon-btn" aria-label="Notifications" onClick={()=>navigateBuyerPage('notifications')} style={{position:'relative'}}>
         <Bell size={18}/>
         {unreadNotifs&&<i className="sf-notif-badge"/>}
        </button>
-       <button type="button" className="sf-header-action sf-header-cart" style={{minHeight:36,padding:'0 10px'}} aria-label="Shopping cart" onClick={()=>navigateBuyerPage('cart')}>
+       <button type="button" className="sf-header-action sf-header-cart sf-account-cart-btn" aria-label="Shopping cart" onClick={()=>navigateBuyerPage('cart')}>
         <span className="sf-cart-icon-wrap">
          <ShoppingCart size={18}/>
          {totalCartUnits>0&&<span className="sf-cart-count">{totalCartUnits}</span>}
