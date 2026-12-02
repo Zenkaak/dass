@@ -12,14 +12,14 @@ const safeText = (value: unknown, max = 2000) => String(value ?? '').replace(/[\
 function containsCredential(value: unknown) {
   const input = String(value ?? '');
   return /^\s*\d{6}\s*$/.test(input)
-    || /\b(?:otp|verification\s+code|one[- ]time\s+code|reset\s+code|pin)\b.{0,18}\b\d{4,8}\b/i.test(input)
+    || /\b(?:otp|code|verification\s+code|one[- ]time\s+code|reset\s+code|pin)\b.{0,18}\b\d{4,8}\b/i.test(input)
     || /\b(?:password|passcode)\s*(?:is|:|=)\s*\S{4,}/i.test(input)
     || /\bsk-[A-Za-z0-9_-]{12,}\b/.test(input)
     || /\b(?:api\s+key|secret\s+key)\b\s*(?:is|:|=)\s*\S{8,}/i.test(input);
 }
 function redactCredentials(value: string) {
   return value
-    .replace(/\b(?:otp|verification\s+code|one[- ]time\s+code|reset\s+code|pin)\b.{0,18}\b\d{4,8}\b/gi, '[secure code redacted]')
+    .replace(/\b(?:otp|code|verification\s+code|one[- ]time\s+code|reset\s+code|pin)\b.{0,18}\b\d{4,8}\b/gi, '[secure code redacted]')
     .replace(/^\s*\d{6}\s*$/gm, '[secure code redacted]')
     .replace(/\b(?:password|passcode)\s*(?:is|:|=)\s*\S{4,}/gi, '[password redacted]')
     .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, '[secret redacted]')
