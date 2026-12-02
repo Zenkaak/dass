@@ -57,7 +57,7 @@ async function getBuyer(sql: any, req: any, tenantId: string) {
   const token = cookieValue(req, 'das_buyer_auth') || cookieValue(req, 'das_session');
   if (token) {
     const rows = await sql`
-      SELECT c.id, c.full_name, c.phone
+      SELECT c.id, c.user_id, c.full_name, c.phone
       FROM public.auth_sessions s
       JOIN public.store_customers c ON c.user_id=s.user_id AND c.tenant_id=${tenantId}
       WHERE s.token_hash=${sha(token)} AND s.expires_at>now()
@@ -69,7 +69,7 @@ async function getBuyer(sql: any, req: any, tenantId: string) {
   const legacy = cookieValue(req, 'das_buyer_session');
   if (legacy) {
     const rows = await sql`
-      SELECT c.id, c.full_name, c.phone
+      SELECT c.id, c.user_id, c.full_name, c.phone
       FROM public.store_customer_sessions s
       JOIN public.store_customers c ON c.id=s.customer_id AND c.tenant_id=s.tenant_id
       WHERE s.tenant_id=${tenantId} AND s.token_hash=${sha(legacy)}
@@ -198,6 +198,35 @@ export default async function handler(req: any, res: any) {
     console.error('[DASMARKET AI] Cart share failed:', safeText(error?.message, 180));
     return send(res, 500, { error: 'We could not prepare that cart link. Please try again.' });
   }
+  if (body.action === 'conversation-load' || body.action === 'conversation-clear') {
+    try {
+      const sql = getDb();
+      await ensureRuntimeSchema(sql);
+      if (!['jack','dasbot','seller'].includes(assistant)) return send(res, 400, { error: 'Choose a valid assistant.' });
+      let tenantId = '';
+      let userId = '';
+      if (assistant === 'jack') {
+        const shop = await resolveShop(sql, req, safeText(body.shopSlug, 60));
+        if (!shop) return send(res, 404, { error: 'This shop could not be found.' });
+        const buyer = await getBuyer(sql, req, shop.id);
+        tenantId = String(shop.id); userId = String(buyer?.user_id || '');
+      } else {
+        const seller = await getSeller(sql, req);
+        tenantId = String(seller?.tenant_id || ''); userId = String(seller?.user_id || '');
+      }
+      if (!tenantId || !userId) return send(res, 401, { error: 'Sign in to save conversations across devices.' });
+      if (body.action === 'conversation-clear') {
+        await sql`DELETE FROM public.ai_conversations WHERE user_id=${userId} AND tenant_id=${tenantId} AND assistant_key=${assistant}`;
+        return send(res, 200, { ok: true, cleared: true });
+      }
+      const rows = await sql`SELECT id,messages FROM public.ai_conversations WHERE user_id=${userId} AND tenant_id=${tenantId} AND assistant_key=${assistant} ORDER BY updated_at DESC LIMIT 1`;
+      const stored = Array.isArray(rows[0]?.messages) ? rows[0].messages : [];
+      return send(res, 200, { ok: true, conversationId: rows[0]?.id || null, messages: stored.slice(-40) });
+    } catch (error: any) {
+      console.error('[DASMARKET AI] Conversation load failed:', safeText(error?.message, 180));
+      return send(res, 500, { error: 'Saved conversation history is temporarily unavailable.' });
+    }
+  }
   if (!['jack', 'dasbot', 'seller'].includes(assistant)) return send(res, 400, { error: 'Choose a valid assistant.' });
   const rawMessages = Array.isArray(body.messages) ? body.messages : [];
   const lastRawMessage = rawMessages.length ? rawMessages[rawMessages.length - 1]?.content : '';
@@ -212,6 +241,7 @@ export default async function handler(req: any, res: any) {
     const language = String(body.language || 'auto').toLowerCase();
     let system = '';
     let productsForUi: any[] = [];
+    let persistenceIdentity: { userId: string; tenantId: string } | null = null;
     let model = env(assistant === 'jack' ? 'OPENROUTER_JACK_MODEL' : assistant === 'seller' ? 'OPENROUTER_SELLER_MODEL' : 'OPENROUTER_DASBOT_MODEL') || env('OPENROUTER_MODEL') || 'openrouter/free';
 
     if (assistant === 'jack') {
@@ -223,6 +253,7 @@ export default async function handler(req: any, res: any) {
         getBuyer(sql, req, shop.id),
       ]);
       const site = siteRows[0] || {};
+      if (buyer?.user_id) persistenceIdentity = { userId: String(buyer.user_id), tenantId: String(shop.id) };
       const customerOrders = buyer ? await sql`
         SELECT o.order_number,o.status,o.created_at,o.total_minor,o.currency,o.delivery_status,
           COALESCE(pay.status,'unknown') AS payment_status
@@ -295,6 +326,7 @@ export default async function handler(req: any, res: any) {
       ].join('\n');
     } else {
       const seller = await getSeller(sql, req);
+      if (seller?.user_id && seller?.tenant_id) persistenceIdentity = { userId: String(seller.user_id), tenantId: String(seller.tenant_id) };
       if (assistant === 'seller' && !seller) return send(res, 401, { error: 'Sign in to your seller account to use the business assistant.' });
       if (assistant === 'dasbot' && !seller) {
         system = [
@@ -340,7 +372,20 @@ export default async function handler(req: any, res: any) {
       }
     }
     const reply = await openRouterReply(system, history, model);
-    return send(res, 200, { ok: true, assistant, reply, model, products: productsForUi });
+    let conversationId: string | null = null;
+    if (body.persistConversation === true && persistenceIdentity) {
+      const storedMessages = [...history, { role: 'assistant', content: reply }].slice(-40).map((item: any) => ({ role: item.role, content: redactCredentials(safeText(item.content, 1800)) }));
+      const requestedId = safeText(body.conversationId, 64);
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedId)) {
+        const updated = await sql`UPDATE public.ai_conversations SET messages=${JSON.stringify(storedMessages)}::jsonb,updated_at=now() WHERE id=${requestedId} AND user_id=${persistenceIdentity.userId} AND tenant_id=${persistenceIdentity.tenantId} AND assistant_key=${assistant} RETURNING id`;
+        if (updated[0]?.id) conversationId = String(updated[0].id);
+      }
+      if (!conversationId) {
+        const inserted = await sql`INSERT INTO public.ai_conversations (tenant_id,user_id,assistant_key,messages) VALUES (${persistenceIdentity.tenantId},${persistenceIdentity.userId},${assistant},${JSON.stringify(storedMessages)}::jsonb) RETURNING id`;
+        conversationId = inserted[0]?.id ? String(inserted[0].id) : null;
+      }
+    }
+    return send(res, 200, { ok: true, assistant, reply, model, products: productsForUi, conversationId });
   } catch (error: any) {
     const code = String(error?.message || '');
     if (code === 'AI_NOT_CONFIGURED') return send(res, 503, { error: 'AI assistants are not configured yet. Please contact DASMARKET support.' });
