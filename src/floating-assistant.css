@@ -53,3 +53,10 @@
 .das-ai-checkout .das-ai-share-cart{width:100%;min-height:34px;border:1px solid #dce4ef;border-radius:10px;background:#fff;color:#334966;display:flex;align-items:center;justify-content:center;gap:7px;font:600 11px inherit;cursor:pointer}
 .das-ai-checkout .das-ai-share-cart:hover{background:#f5f7fa}
 .das-ai-shared-link{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:7px;padding:9px 11px;border-radius:9px;background:#edf4ff;color:#1d477d;text-decoration:none;font-size:11px;font-weight:700;overflow-wrap:anywhere}
+
+.das-ai-save-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 12px;background:#fbfcfe;border-bottom:1px solid #edf0f4}
+.das-ai-save-row label{display:flex;align-items:center;gap:6px;color:#596a80;font-size:10px;font-weight:550}
+.das-ai-save-row input{width:13px;height:13px;accent-color:#234a78}
+.das-ai-save-row button{margin-left:auto;border:0;background:transparent;color:#8b4a4a;font-size:10px;text-decoration:underline;cursor:pointer}
+.das-ai-save-row button:disabled{opacity:.5;cursor:wait}
+.das-ai-save-row small{width:100%;font-size:9px;color:#8995a5}
