@@ -206,11 +206,20 @@ export function FloatingAssistant() {
     setSending(true);
     busyRef.current = true;
     try {
+      let cartSnapshot:any[] = [];
+      if (isJack && /\\b(?:my\\s+)?cart\\b|\\b(?:what|items?)\\s+(?:is|are)\\s+in\\s+(?:my\\s+)?cart\\b/i.test(content)) {
+        cartSnapshot = await new Promise<any[]>(resolve => {
+          let settled = false;
+          const finish = (value:any[]) => { if (!settled) { settled = true; resolve(value); } };
+          window.dispatchEvent(new CustomEvent('dasmarket:assistant-cart-query', { detail: { callback: finish } }));
+          window.setTimeout(() => finish([]), 500);
+        });
+      }
       const response = await fetch('/api/ai', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ assistant, shopSlug: isJack ? shopSlug : undefined, language, messages: next.slice(-12), persistConversation: saveConversation, conversationId }),
+        body: JSON.stringify({ assistant, shopSlug: isJack ? shopSlug : undefined, language, messages: next.slice(-12), cartSnapshot, persistConversation: saveConversation, conversationId }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.reply) throw new Error(data.error || 'I couldn’t respond just now. Please try again.');
