@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw, ShoppingCart } from 'lucide-react';
+import { MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw, ShoppingCart, Maximize2, Minimize2 } from 'lucide-react';
 import jackAvatarImg from './assets/images/jack_assistant_avatar_1796201027299.jpg';
 import './floating-assistant.css';
 
@@ -65,6 +65,7 @@ export function FloatingAssistant() {
   const busyRef = useRef(false);
   const [jackAvatarFailed, setJackAvatarFailed] = useState(false);
   const [bottomOffset, setBottomOffset] = useState<number | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
   const initialShopSlug = useMemo(() => {
     const host = window.location.hostname.toLowerCase();
     if (host.endsWith('.dasmarket.co.ke') && !['www','app','mambu'].includes(host.split('.')[0])) return host.split('.')[0];
@@ -285,6 +286,30 @@ export function FloatingAssistant() {
   }, [open, messages, sending]);
 
   useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (authOpen) setAuthOpen(false);
+      else setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    const shouldLockScroll = fullscreen || window.innerWidth <= 640;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    if (shouldLockScroll) {
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+    }
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (shouldLockScroll) {
+        document.documentElement.style.overflow = prevHtmlOverflow;
+        document.body.style.overflow = prevBodyOverflow;
+      }
+    };
+  }, [open, fullscreen, authOpen]);
+
+  useEffect(() => {
     let rafId = 0;
     const measureBottomClearance = () => {
       rafId = 0;
@@ -472,14 +497,17 @@ export function FloatingAssistant() {
       style={bottomOffset !== null ? ({ '--das-ai-bottom': `${bottomOffset}px` } as React.CSSProperties) : undefined}
     >
       {open && (
-        <section className="das-ai-panel" aria-label={name + ' chat'} role="dialog" aria-modal="false">
-          <header className="das-ai-header">
-            <div className="das-ai-avatar" aria-hidden="true"><span>{renderAvatarVisual(19)}</span></div>
-            <div className="das-ai-heading"><strong>{name}</strong><small>{isJack ? 'Shopping assistant' : 'DASMARKET support'} · Usually replies instantly</small></div>
-            {showCartButton && <button className="das-ai-cartbtn" type="button" title="Open shopping cart" aria-label={cartItemCount + " items in cart. Open cart"} onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("dasmarket:assistant-checkout")); }}><ShoppingCart size={18}/><span>{cartItemCount}</span></button>}
-            <button className="das-ai-iconbtn" type="button" aria-label="Start a new chat" onClick={resetChat}><RotateCcw size={17}/></button>
-            <button className="das-ai-iconbtn" type="button" aria-label="Close chat" onClick={() => setOpen(false)}><X size={19}/></button>
-          </header>
+        <>
+          <div className="das-ai-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
+          <section className={'das-ai-panel' + (fullscreen ? ' is-fullscreen' : '')} aria-label={name + ' chat'} role="dialog" aria-modal="true">
+            <header className="das-ai-header">
+              <div className="das-ai-avatar" aria-hidden="true"><span>{renderAvatarVisual(19)}</span></div>
+              <div className="das-ai-heading"><strong>{name}</strong><small>{isJack ? 'Shopping assistant' : 'DASMARKET support'} · Usually replies instantly</small></div>
+              {showCartButton && <button className="das-ai-cartbtn" type="button" title="Open shopping cart" aria-label={cartItemCount + " items in cart. Open cart"} onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("dasmarket:assistant-checkout")); }}><ShoppingCart size={18}/><span>{cartItemCount}</span></button>}
+              <button className="das-ai-iconbtn das-ai-expand-btn" type="button" title={fullscreen ? 'Exit full screen' : 'Expand full screen'} aria-label={fullscreen ? 'Exit full screen' : 'Expand full screen'} onClick={() => setFullscreen(value => !value)}>{fullscreen ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
+              <button className="das-ai-iconbtn" type="button" title="Start a new chat" aria-label="Start a new chat" onClick={resetChat}><RotateCcw size={17}/></button>
+              <button className="das-ai-iconbtn" type="button" title="Close chat" aria-label="Close chat" onClick={() => setOpen(false)}><X size={19}/></button>
+            </header>
           <div className="das-ai-save-row">
             <label><input type="checkbox" checked={saveConversation} onChange={e => setSaveConversation(e.target.checked)}/> Save chat to my account</label>
             {saveConversation && <button type="button" onClick={clearSavedConversation} disabled={loadingSavedChat}>Clear saved chat</button>}
@@ -579,10 +607,15 @@ export function FloatingAssistant() {
           </form>
           <div className="das-ai-footnote"><CircleHelp size={12}/> AI can make mistakes. Verify important details.</div>
         </section>
+        </>
       )}
-      <button ref={launcherRef} className={'das-ai-launcher' + (open ? ' is-open' : '')} type="button" title={open ? 'Close assistant' : 'Chat with ' + name} onClick={() => setOpen(value => !value)} aria-label={open ? 'Close assistant' : 'Chat with ' + name}>
-        {open ? <X size={23}/> : <><span className="das-ai-launcher-avatar">{renderAvatarVisual(19)}</span><span className="das-ai-launcher-label">{name}</span><span className="das-ai-launcher-chat" aria-hidden="true"><MessageCircle size={isJack ? 12 : 16}/></span></>}
-      </button>
+      {!open && (
+        <button ref={launcherRef} className="das-ai-launcher" type="button" title={'Chat with ' + name} onClick={() => setOpen(true)} aria-label={'Chat with ' + name}>
+          <span className="das-ai-launcher-avatar">{renderAvatarVisual(19)}</span>
+          <span className="das-ai-launcher-label">{name}</span>
+          <span className="das-ai-launcher-chat" aria-hidden="true"><MessageCircle size={isJack ? 12 : 16}/></span>
+        </button>
+      )}
     </div>
   );
 }
