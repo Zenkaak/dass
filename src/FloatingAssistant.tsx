@@ -211,6 +211,7 @@ export function FloatingAssistant() {
 
   function resetChat() {
     setMessages([{ role: 'assistant', content: greeting }]);
+    setConversationId('');
     setError('');
     setDraft('');
   }
