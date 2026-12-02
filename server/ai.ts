@@ -40,6 +40,18 @@ function messagesFrom(value: unknown) {
     content: redactCredentials(safeText(item?.content, 1800)),
   })).filter((item: any) => item.content);
 }
+
+function jackNeedsProductDetails(query: string) {
+  const value = query.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+  const categories = /\b(?:phones?|smartphones?|iphones?|laptops?|computers?|tablets?|tablets? and pads|smart ?watches|watches|headphones?|earbuds?|earphones?|speakers?|tvs?|televisions?|fridges?|refrigerators?|cookers?|shoes?|sneakers?|dresses?|shirts?|trousers?|jeans|bags?|handbags?|perfumes?|cameras?|printers?|monitors?|keyboards?|mice|gaming consoles?)\b/i;
+  const specificClues = /\b(?:[a-z]{2,}[ -]?(?:\d{1,4}[a-z0-9-]*|pro|max|plus|ultra|mini|air|lite|se|fe)|\d{2,4}\s?(?:gb|tb|ram|inch|inches|cm)|under|below|less than|between|budget|price|kes|ksh|sh\.?|for gaming|for work|for school|for photography|brand|model|storage|memory|ram|camera|battery|screen|size|colour|color)\b/i;
+  return categories.test(value) && !specificClues.test(value);
+}
+function jackClarification(query: string) {
+  const category = query.match(/\b(phone|phones|smartphone|smartphones|laptop|laptops|tablet|tablets|smart ?watch|watches|headphones|earbuds|earphones|speaker|speakers|tv|tvs|shoes|sneakers|dress|dresses|bags|perfume|camera|cameras)\b/i)?.[0]?.toLowerCase() || 'that item';
+  return 'I can help you find the right ' + category + '. 😊 Do you have a preferred brand or exact model, and what is your budget? That will help me narrow it down instead of showing you a huge list.';
+}
+
 function languageInstruction(language: string) {
   const choices: Record<string, string> = {
     en: 'Reply in natural English.',
@@ -309,6 +321,9 @@ export default async function handler(req: any, res: any) {
       const shop = await resolveShop(sql, req, safeText(body.shopSlug, 60));
       if (!shop) return send(res, 404, { error: 'This shop could not be found. Please refresh the storefront and try again.' });
       const query = history[history.length - 1].content.trim();
+      if (jackNeedsProductDetails(query)) {
+        return send(res, 200, { ok: true, assistant, reply: jackClarification(query), products: [], contact: null, conversationId: null });
+      }
       // Keep casual greetings free: do not call OpenRouter or load catalogue items until the shopper asks for help.
       if (/^(?:hi|hey|hello|hiya|hallo|good\s+(?:morning|afternoon|evening)|howdy|😊|👋)[!.?,\s]*$/i.test(query)) {
         return send(res, 200, { ok: true, assistant, reply: 'Hi! 👋 I’m Jack. What would you like help with today?', products: [], contact: null, conversationId: null });
