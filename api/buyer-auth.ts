@@ -18,7 +18,7 @@ function cookie(req:any,res:any,value:string,maxAge:number){const attrs=cookieAt
 function cookieValue(req:any,name:string){const item=String(req.headers.cookie||'').split(';').map((x:string)=>x.trim()).find((x:string)=>x.startsWith(name+'='));try{return item?decodeURIComponent(item.slice(name.length+1)):''}catch{return ''}}
 function globalToken(req:any){return cookieValue(req,'das_buyer_auth')||cookieValue(req,'das_session')}
 function legacyToken(req:any){return cookieValue(req,'das_buyer_session')}
-async function issue(sql:any,email:string,purpose:'signup'|'password_reset',ip:string,shop:string,tenantId:string){
+async function issue(sql:any,email:string,purpose:'signup'|'password_reset'|'login',ip:string,shop:string,tenantId:string){
  const recent=await sql`SELECT id FROM public.auth_otp_challenges WHERE phone=${email} AND purpose=${purpose} AND created_at>now()-interval '60 seconds' LIMIT 1`;if(recent.length)return false;
  const count=await sql`SELECT count(*)::int n FROM public.auth_otp_challenges WHERE phone=${email} AND purpose=${purpose} AND created_at>now()-interval '1 hour'`;if(Number(count[0]?.n||0)>=5)return false;
  const code=String(crypto.randomInt(0,1000000)).padStart(6,'0'),salt=crypto.randomBytes(16).toString('hex'),codeHash=hash(`${email}:${purpose}:${salt}:${code}`);
@@ -28,7 +28,7 @@ async function issue(sql:any,email:string,purpose:'signup'|'password_reset',ip:s
  catch(error){await sql`UPDATE public.auth_otp_challenges SET consumed_at=now() WHERE id=${row[0].id}`;console.error('Buyer OTP email delivery failed',String((error as any)?.message||error).slice(0,160));throw Error('EMAIL_FAILED');}
  return true;
 }
-async function verify(sql:any,phone:string,purpose:'signup'|'password_reset',code:string){
+async function verify(sql:any,phone:string,purpose:'signup'|'password_reset'|'login',code:string){
  const rows=await sql`SELECT id,code_hash,code_salt FROM public.auth_otp_challenges WHERE phone=${phone} AND purpose=${purpose} AND consumed_at IS NULL AND expires_at>now() AND attempts<5 ORDER BY created_at DESC LIMIT 1`;
  const challenge=rows[0];if(!challenge||!/^\d{6}$/.test(code))return false;
  if(!equal(hash(`${phone}:${purpose}:${challenge.code_salt}:${code}`),challenge.code_hash)){await sql`UPDATE public.auth_otp_challenges SET attempts=attempts+1 WHERE id=${challenge.id}`;return false}
@@ -101,6 +101,39 @@ export default async function handler(req:any,res:any){
    `;
    if(!rows.length)return send(res,409,{error:'This phone could not be linked safely. Sign in to the existing DASNET account or contact support.'});
    await recordSignals(sql,rows[0].id,phone,email,requestIp(req));cookie(req,res,token,604800);try{const welcome=brandedEmail(tenant.name,'Welcome to '+tenant.name,'Hi '+name+', your buyer account is ready. You can now place orders, track deliveries and receive updates from the shop.');await sendTenantTransactionalEmail(sql,tenantId,{to:email,subject:'Welcome to '+tenant.name,...welcome,idempotencyKey:'buyer-welcome-'+rows[0].id});}catch(emailError:any){console.error('Buyer welcome email could not be sent',String(emailError?.message||emailError).slice(0,200));}return send(res,201,{ok:true,customer:customer(rows[0])});
+  }
+  if(req.method==='POST'&&action==='begin-login'){
+   const email=String(body.email||'').trim().toLowerCase().slice(0,254),password=String(body.password||'');
+   if(!/^\\S+@\\S+\\.\\S+$/.test(email)||!password)return send(res,400,{error:'Enter your email address and password.'});
+   const users=await sql`SELECT u.id,u.display_name,u.password_hash,u.password_salt,u.phone_verified_at,u.phone,c.email AS profile_email FROM public.users u JOIN public.store_customers c ON c.user_id=u.id AND c.tenant_id=${tenantId} WHERE lower(c.email)=${email} LIMIT 1`;
+   const user=users[0];
+   if(!user||!user.password_hash||!user.password_salt||!equal(passwordHash(password,user.password_salt),user.password_hash))return send(res,401,{error:'Invalid email or password.'});
+   const loginPhone=String(user.phone||'');
+   if(await restricted(sql,'buyer',loginPhone,email,requestIp(req)))return send(res,403,{error:'This buyer identity is restricted. Contact DASMARKET support.'});
+   const blocked=await sql`SELECT id FROM public.store_customers WHERE tenant_id=${tenantId} AND phone=${loginPhone} AND is_banned=true LIMIT 1`;
+   if(blocked.length)return send(res,403,{error:'Buyer access to this shop has been restricted. Contact the shop or DASMARKET support.'});
+   if(!user.phone_verified_at)return send(res,403,{error:'Verify your phone before signing in.'});
+   const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'').split(',')[0].trim();
+   if(!await issue(sql,email,'login',ip,tenant.name,tenantId))return send(res,429,{error:'Please wait 60 seconds before requesting another code. A maximum of 5 codes can be requested per hour.'});
+   return send(res,200,{ok:true,message:'A 6-digit sign-in code has been sent to your email. It expires in 10 minutes.'});
+  }
+  if(req.method==='POST'&&action==='verify-login'){
+   const email=String(body.email||'').trim().toLowerCase().slice(0,254),code=String(body.code||'');
+   if(!/^\\S+@\\S+\\.\\S+$/.test(email)||!/^\\d{6}$/.test(code))return send(res,400,{error:'Enter your email address and the 6-digit code.'});
+   const users=await sql`SELECT u.id,u.phone FROM public.users u JOIN public.store_customers c ON c.user_id=u.id AND c.tenant_id=${tenantId} WHERE lower(c.email)=${email} LIMIT 1`;
+   const user=users[0];
+   if(!user||!await verify(sql,email,'login',code))return send(res,400,{error:'The code is invalid, expired, or attempts exceeded.'});
+   if(await restricted(sql,'buyer',String(user.phone||''),email,requestIp(req)))return send(res,403,{error:'This buyer identity is restricted. Contact DASMARKET support.'});
+   const token=crypto.randomBytes(32).toString('base64url');
+   const rows=await sql`WITH profile AS (
+    SELECT c.id,c.full_name,c.email,c.phone,c.alternative_phone,c.address,c.user_id
+    FROM public.store_customers c WHERE c.tenant_id=${tenantId} AND c.user_id=${user.id} AND c.is_banned=false LIMIT 1
+   ), session AS (
+    INSERT INTO public.auth_sessions(token_hash,user_id,expires_at)
+    SELECT ${hash(token)},p.user_id,now()+interval '7 days' FROM profile p RETURNING token_hash
+   ) SELECT p.* FROM profile p JOIN session s ON true`;
+   if(!rows.length)return send(res,404,{error:'Your buyer profile could not be found in this shop.'});
+   cookie(req,res,token,604800);return send(res,200,{ok:true,customer:customer(rows[0])});
   }
   if(req.method==='POST'&&action==='login'){
    const identifier=String(body.phone||'').trim(),isEmail=identifier.includes('@'),email=isEmail?identifier.toLowerCase():'',phone=isEmail?'':phoneOf(identifier),password=String(body.password||'');
