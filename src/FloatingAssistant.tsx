@@ -4,6 +4,13 @@ import './floating-assistant.css';
 
 type AssistantProduct = { id: string; name: string; description?: string; price: number; currency: string; stock: number | null; image?: string | null };
 type ChatMessage = { role: 'user' | 'assistant'; content: string; products?: AssistantProduct[] };
+function containsCredentialInput(value: string) {
+  return /^\s*\d{6}\s*$/.test(value)
+    || /\b(?:otp|verification\s+code|one[- ]time\s+code|reset\s+code|pin)\b.{0,18}\b\d{4,8}\b/i.test(value)
+    || /\b(?:password|passcode)\s*(?:is|:|=)\s*\S{4,}/i.test(value)
+    || /\bsk-[A-Za-z0-9_-]{12,}\b/.test(value)
+    || /\b(?:api\s+key|secret\s+key)\b\s*(?:is|:|=)\s*\S{8,}/i.test(value);
+}
 const PLATFORM_HOSTS = new Set(['dasmarket.co.ke','www.dasmarket.co.ke','app.dasmarket.co.ke','mambu.dasmarket.co.ke','localhost','127.0.0.1']);
 const PLATFORM_PATHS = new Set(['','login','signup','reset-password','dashboard','platform-admin','create-online-store','ecommerce-platform','sell-online-with-mpesa','custom-domain-online-store','online-store-management']);
 
@@ -65,6 +72,11 @@ export function FloatingAssistant() {
   async function sendMessage(value?: string) {
     const content = String(value ?? draft).trim();
     if (!content || busyRef.current) return;
+    if (containsCredentialInput(content)) {
+      setError('For your security, never send passwords, OTPs, PINs or API keys in chat. Use the secure sign-in or verification form instead.');
+      setDraft('');
+      return;
+    }
     const next: ChatMessage[] = [...messages, { role: 'user', content }];
     setMessages(next);
     setDraft('');
