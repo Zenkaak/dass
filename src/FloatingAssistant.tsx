@@ -47,7 +47,7 @@ export function FloatingAssistant() {
   }, []);
   const isJack = assistant === 'jack';
   const storefrontHost = window.location.hostname.toLowerCase();
-  const showCartButton = isJack || (Boolean(shopSlug) && !PLATFORM_HOSTS.has(storefrontHost) && !storefrontHost.startsWith('adm.'));
+  const showCartButton = isJack || (!PLATFORM_HOSTS.has(storefrontHost) && !storefrontHost.startsWith('adm.'));
   const name = isJack ? 'Jack' : 'DasBot';
   const greeting = isJack
     ? 'Hey! I’m Jack, your shopping assistant. Ask me about products, prices or what suits your needs.'
