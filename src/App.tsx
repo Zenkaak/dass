@@ -275,8 +275,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
     window.dispatchEvent(new CustomEvent('dasmarket:assistant-share-link-error',{detail:{message:error?.message||'Could not create a cart link.'}}));
    }
   };
-  const onAssistantBuyerAuthenticated=(event:Event)=>{
-   const detail=(event as CustomEvent<{customer?:any}>).detail||{};
+  const onAssistantBuyerAuthenticated=()=>{
    const activeSlug=slugRef.current;
    if(!activeSlug)return;
    fetch('/api/buyer-auth?action=session&slug='+encodeURIComponent(activeSlug),{credentials:'same-origin',cache:'no-store'})
