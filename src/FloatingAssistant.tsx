@@ -32,7 +32,19 @@ function assistantForLocation() {
 }
 
 export function FloatingAssistant() {
-  const assistant = useMemo(assistantForLocation, []);
+  const [assistant, setAssistant] = useState<'jack'|'dasbot'>(assistantForLocation);
+  useEffect(() => {
+    const refreshAssistant = () => setAssistant(assistantForLocation());
+    const onShopResolved = () => setAssistant('jack');
+    window.addEventListener('popstate', refreshAssistant);
+    window.addEventListener('dasmarket:shop-resolved', onShopResolved);
+    window.addEventListener('dasmarket:platform-route-changed', refreshAssistant);
+    return () => {
+      window.removeEventListener('popstate', refreshAssistant);
+      window.removeEventListener('dasmarket:shop-resolved', onShopResolved);
+      window.removeEventListener('dasmarket:platform-route-changed', refreshAssistant);
+    };
+  }, []);
   const isJack = assistant === 'jack';
   const name = isJack ? 'Jack' : 'DasBot';
   const greeting = isJack
