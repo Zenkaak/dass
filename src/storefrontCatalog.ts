@@ -6,9 +6,14 @@ export type StorefrontCategory = {
 
 export const storefrontCategories: StorefrontCategory[] = [
   {
+    name: 'Mobile phones',
+    icon: '📱',
+    subcategories: ['All Mobile phones', 'Mobile Phones', 'Smartphones', 'Android Phones', 'iPhones', 'Feature Phones', 'Samsung Phones', 'Tecno Phones', 'Infinix Phones', 'Xiaomi Phones'],
+  },
+  {
     name: 'Phones & Tablets',
     icon: '📱',
-    subcategories: ['All Phones & Tablets', 'Mobile Phones', 'Tablets & Pads', 'Smart Watches & Trackers', 'Phone Accessories'],
+    subcategories: ['All Phones & Tablets', 'Tablets & Pads', 'Smart Watches & Trackers', 'Phone Accessories'],
   },
   {
     name: 'Computers & Laptops',
