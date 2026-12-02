@@ -307,8 +307,8 @@ export function FloatingAssistant() {
         } else {
           const totalQuantity = validItems.reduce((sum, item) => sum + Math.max(0, Number(item.quantity) || 0), 0);
           const totalValue = validItems.reduce((sum, item) => sum + Math.max(0, Number(item.quantity) || 0) * Math.max(0, Number(item.unitPrice) || 0), 0);
-          const lines = validItems.map(item => '• ' + String(item.name || 'Item') + ' × ' + Number(item.quantity) + ' — KES ' + (Math.max(0, Number(item.unitPrice) || 0) * Number(item.quantity)).toLocaleString('en-KE')).join('\\n');
-          setMessages(current => [...current, { role: 'assistant', content: 'Your live cart has ' + totalQuantity + ' item' + (totalQuantity === 1 ? '' : 's') + ':\\n\\n' + lines + '\\n\\nCart total: KES ' + totalValue.toLocaleString('en-KE') + '. You can tap the cart icon above to review your items and proceed to checkout.' }]);
+          const lines = validItems.map(item => '• ' + String(item.name || 'Item') + ' × ' + Number(item.quantity) + ' — KES ' + (Math.max(0, Number(item.unitPrice) || 0) * Number(item.quantity)).toLocaleString('en-KE')).join('\n');
+          setMessages(current => [...current, { role: 'assistant', content: 'Your live cart has ' + totalQuantity + ' item' + (totalQuantity === 1 ? '' : 's') + ':\n\n' + lines + '\n\nCart total: KES ' + totalValue.toLocaleString('en-KE') + '. You can tap the cart icon above to review your items and proceed to checkout.' }]);
         }
         setSending(false);
         busyRef.current = false;
