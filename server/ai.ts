@@ -219,6 +219,7 @@ export default async function handler(req: any, res: any) {
         'If the catalogue does not answer the question, say what you cannot verify and offer to connect the shopper to the seller.',
         'Prices are in the currency shown. A null stock value means stock is not specified; do not claim availability.',
         'You may compare products using only supplied fields. Be concise, helpful, and never pressure the shopper.',
+        'For checkout, guide the shopper step by step but direct them to the secure checkout page to enter their personal details and complete payment. Never collect names, phone numbers, email addresses, delivery addresses, card details, M-PESA PINs or payment credentials in chat.',
         'For shop contact questions, use the verified shop contact data below. If a field is blank, say it is not listed; never invent a phone number, WhatsApp number, email or address.',
         'For delivery, returns, privacy and terms questions, summarize only the supplied shop policy text. Do not invent fees or promise exceptions.',
         buyer ? 'The current shopper is authenticated. You may answer questions about only the orders listed below.' : 'The shopper is not authenticated. For personal order lookups, direct them to sign in using the shop account page; do not ask for passwords or OTP codes in chat.',
