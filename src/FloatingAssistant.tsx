@@ -95,10 +95,9 @@ export function FloatingAssistant() {
   const [authNotice, setAuthNotice] = useState('');
   const [authError, setAuthError] = useState('');
 
-  // Retry briefly because the storefront owns this listener and may mount after Jack.
+  // Always ask the active storefront first. The window snapshot is only a
+  // fallback because it can belong to an earlier shop render or cart state.
   function requestLiveCartSnapshot(): Promise<any[]> {
-    const sharedSnapshot = (window as any).__dasmarketLiveCart;
-    if (sharedSnapshot && Array.isArray(sharedSnapshot.items)) return Promise.resolve(sharedSnapshot.items);
     return new Promise(resolve => {
       let settled = false;
       let attempts = 0;
@@ -114,7 +113,10 @@ export function FloatingAssistant() {
         attempts += 1;
         window.dispatchEvent(new CustomEvent('dasmarket:assistant-cart-query', { detail: { callback: finish } }));
         if (attempts >= 6) {
-          retryTimer = window.setTimeout(() => finish([]), 150);
+          retryTimer = window.setTimeout(() => {
+            const fallback = (window as any).__dasmarketLiveCart;
+            finish(fallback && Array.isArray(fallback.items) ? fallback.items : []);
+          }, 150);
         } else {
           retryTimer = window.setTimeout(request, 120);
         }
@@ -193,8 +195,6 @@ export function FloatingAssistant() {
       setCartProductIds(items.map(item => String(item.id)));
       setCartItemCount(items.reduce((sum,item) => sum + Math.max(0,Number(item.quantity)||0),0));
     };
-    const sharedSnapshot = (window as any).__dasmarketLiveCart;
-    if (sharedSnapshot && Array.isArray(sharedSnapshot.items)) applySnapshot(sharedSnapshot.items);
     requestLiveCartSnapshot().then(applySnapshot);
     return () => { active = false; };
   }, [open, isJack]);
