@@ -3,7 +3,8 @@ import { MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw } 
 import './floating-assistant.css';
 
 type AssistantProduct = { id: string; name: string; description?: string; price: number; currency: string; stock: number | null; image?: string | null };
-type ChatMessage = { role: 'user' | 'assistant'; content: string; products?: AssistantProduct[]; shareUrl?: string; shareExpiresInDays?: number };
+type PendingSellerAction = { token: string; actionType: 'set_stock' | 'set_price'; productName: string; currentValue: number | null; nextValue: number; currency: string; expiresInMinutes: number };
+type ChatMessage = { role: 'user' | 'assistant'; content: string; products?: AssistantProduct[]; shareUrl?: string; shareExpiresInDays?: number; pendingAction?: PendingSellerAction };
 function containsCredentialInput(value: string) {
   return /^\s*\d{6}\s*$/.test(value)
     || /\b(?:otp|verification\s+code|one[- ]time\s+code|reset\s+code|pin)\b.{0,18}\b\d{4,8}\b/i.test(value)
@@ -174,13 +175,28 @@ export function FloatingAssistant() {
         } catch { /* Product text and price remain available if image lookup is unavailable. */ }
       }
       if (data.conversationId) setConversationId(String(data.conversationId));
-      setMessages(current => [...current, { role: 'assistant', content: String(data.reply), products }]);
+      setMessages(current => [...current, { role: 'assistant', content: String(data.reply), products, pendingAction: data.pendingAction || undefined }]);
     } catch (e: any) {
       setError(e?.message || 'Connection problem. Please try again.');
     } finally {
       setSending(false);
       busyRef.current = false;
       inputRef.current?.focus();
+    }
+  }
+
+  async function confirmSellerAction(token: string, messageIndex: number) {
+    try {
+      const response = await fetch('/api/ai', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'seller-action-confirm', assistant, token }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || 'The change could not be confirmed.');
+      setMessages(current => [...current.map((item, index) => index === messageIndex ? { ...item, pendingAction: undefined } : item), { role: 'assistant', content: data.message + ' ' + data.productName + ': ' + (data.action === 'set_stock' ? 'stock is now ' + data.value : 'price is now KES ' + Number(data.value).toLocaleString('en-KE')) + '.' }]);
+      setError('');
+    } catch (error: any) {
+      setError(error?.message || 'The change could not be confirmed.');
     }
   }
 
@@ -217,6 +233,17 @@ export function FloatingAssistant() {
                 {message.role === 'assistant' && <span className="das-ai-mini-avatar">{isJack ? <ShoppingBag size={13}/> : <Sparkles size={13}/>}</span>}
                 <div className="das-ai-message-content">
                   <div className="das-ai-bubble">{message.content}</div>
+                  {message.role === 'assistant' && message.pendingAction ? (
+                    <div className="das-ai-action-preview">
+                      <strong>Review this shop change</strong>
+                      <span>{message.pendingAction.actionType === 'set_stock' ? 'Product stock' : 'Product price'} · {message.pendingAction.productName}</span>
+                      <div><small>Current</small><b>{message.pendingAction.actionType === 'set_stock' ? (message.pendingAction.currentValue == null ? 'Untracked' : message.pendingAction.currentValue) : 'KES ' + Number(message.pendingAction.currentValue || 0).toLocaleString('en-KE')}</b></div>
+                      <div><small>Proposed</small><b>{message.pendingAction.actionType === 'set_stock' ? message.pendingAction.nextValue : 'KES ' + Number(message.pendingAction.nextValue).toLocaleString('en-KE')}</b></div>
+                      <small>Nothing changes until you confirm. This preview expires in {message.pendingAction.expiresInMinutes} minutes.</small>
+                      <button type="button" onClick={() => void confirmSellerAction(message.pendingAction!.token, index)}>Confirm change</button>
+                      <button type="button" className="das-ai-action-cancel" onClick={() => setMessages(current => current.map((item, i) => i === index ? { ...item, pendingAction: undefined } : item))}>Cancel</button>
+                    </div>
+                  ) : null}
                   {message.role === 'assistant' && message.shareUrl ? (
                     <a className="das-ai-shared-link" href={message.shareUrl} target="_blank" rel="noopener noreferrer">
                       <ShoppingBag size={14}/> Open shared cart
