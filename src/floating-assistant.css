@@ -24,3 +24,15 @@
 .das-ai-checkout a{min-height:40px;border-radius:11px;background:#172b4d;color:#fff;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;font-weight:650}
 .das-ai-checkout a:hover{background:#243d65}
 .das-ai-checkout small{font-size:10px;line-height:1.4;text-align:center;color:#7b8798}
+
+.das-ai-message-content{min-width:0;max-width:100%;display:flex;flex-direction:column;gap:7px}
+.das-ai-product-list{display:flex;flex-direction:column;gap:7px;max-width:100%}
+.das-ai-product{display:flex;gap:9px;padding:8px;border:1px solid #e5eaf1;border-radius:12px;background:#fff;min-width:0}
+.das-ai-product>img,.das-ai-product-placeholder{width:62px;height:62px;flex:0 0 62px;border-radius:9px;object-fit:cover;background:#f0f3f8}
+.das-ai-product-placeholder{display:grid;place-items:center;color:#74839a}
+.das-ai-product-info{display:flex;flex:1;min-width:0;flex-direction:column;align-items:flex-start;gap:3px}
+.das-ai-product-info strong{font-size:11px;line-height:1.35;color:#25364d;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.das-ai-product-info>span{font-size:12px;font-weight:700;color:#172b4d}
+.das-ai-product-info small{font-size:9px;color:#778397}
+.das-ai-product-info button{margin-top:3px;border:0;border-radius:7px;background:#edf2f8;color:#213a5d;padding:5px 9px;font-size:10px;font-weight:650;cursor:pointer}
+.das-ai-product-info button:disabled{opacity:.45;cursor:not-allowed}
