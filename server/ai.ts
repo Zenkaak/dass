@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { getDb, hasDatabaseConfig } from '../server/db.js';
+import { getDb, hasDatabaseConfig } from './db.js';
 
 const env = (key: string) => String(process.env[key] || '').trim();
 const send = (res: any, status: number, body: unknown) => res.status(status).json(body);
