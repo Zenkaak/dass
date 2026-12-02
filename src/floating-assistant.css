@@ -44,3 +44,8 @@
 .das-ai-account-actions a{flex:1 1 auto;text-align:center;padding:8px 9px;border:1px solid #dce4ef;border-radius:9px;color:#263d60;text-decoration:none;font-size:11px;font-weight:650}
 .das-ai-account-actions a:hover{background:#f4f7fb}
 .das-ai-account-actions small{flex-basis:100%;text-align:center;font-size:9px;line-height:1.4;color:#8792a3}
+
+.das-ai-checkout .das-ai-guided-checkout,.das-ai-checkout .das-ai-direct-checkout{width:100%;min-height:40px;border:0;border-radius:11px;background:#172b4d;color:#fff;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:8px;font-family:inherit;font-size:12px;font-weight:650;cursor:pointer}
+.das-ai-checkout .das-ai-guided-checkout:hover,.das-ai-checkout .das-ai-direct-checkout:hover{background:#243d65}
+.das-ai-checkout .das-ai-direct-checkout{background:#edf2f8;color:#213a5d}
+.das-ai-checkout .das-ai-direct-checkout:hover{background:#e2eaf4}
