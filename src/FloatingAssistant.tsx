@@ -175,6 +175,14 @@ export function FloatingAssistant() {
               {(isJack ? ['Show me available products','Help me compare products','What would you recommend?'] : ['How do I create a shop?','Help with payments','I need account support']).map(prompt => <button key={prompt} type="button" onClick={() => sendMessage(prompt)}>{prompt}</button>)}
             </div>
           )}
+          {!isJack && (
+            <div className="das-ai-account-actions">
+              <a href="/login">Sign in</a>
+              {!window.location.hostname.toLowerCase().startsWith('adm.') && <a href="/signup">Create seller account</a>}
+              <a href="/reset-password">Reset password</a>
+              <small>Verification codes are sent and checked in the secure account forms, never in this chat.</small>
+            </div>
+          )}
           {isJack && (
             <div className="das-ai-checkout">
               <a href={checkoutPath} onClick={event => {
