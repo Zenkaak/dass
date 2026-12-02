@@ -44,6 +44,12 @@ export function FloatingAssistant() {
     return path.length ? path[0] : '';
   }, []);
 
+  const checkoutPath = useMemo(() => {
+    const host = window.location.hostname.toLowerCase();
+    const platformHost = PLATFORM_HOSTS.has(host) || host.endsWith('.vercel.app') || host.endsWith('.run.app') || host.endsWith('.googleusercontent.com') || host.endsWith('.aistudio.google.com');
+    return platformHost && shopSlug ? '/' + encodeURIComponent(shopSlug) + '/checkout/delivery' : '/checkout/delivery';
+  }, [shopSlug]);
+
   useEffect(() => {
     if (!open) return;
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
@@ -112,6 +118,17 @@ export function FloatingAssistant() {
           {messages.length === 1 && (
             <div className="das-ai-prompts">
               {(isJack ? ['Show me available products','Help me compare products','What would you recommend?'] : ['How do I create a shop?','Help with payments','I need account support']).map(prompt => <button key={prompt} type="button" onClick={() => sendMessage(prompt)}>{prompt}</button>)}
+            </div>
+          )}
+          {isJack && (
+            <div className="das-ai-checkout">
+              <a href={checkoutPath} onClick={event => {
+                event.preventDefault();
+                window.dispatchEvent(new CustomEvent('dasmarket:assistant-checkout'));
+              }}>
+                <ShoppingBag size={15}/> Continue to secure checkout
+              </a>
+              <small>Review your cart and complete payment through this shop’s checkout.</small>
             </div>
           )}
           {error && <div className="das-ai-error" role="alert">{error}</div>}
