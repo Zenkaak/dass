@@ -7,6 +7,7 @@ import { StorefrontImage } from './StorefrontImage';
 import { StorefrontHeroCarousel } from './StorefrontHeroCarousel';
 import { OfflineIndicator, PWAInstallButton } from './PwaInstall';
 import './storefront-redesign.css';
+import { FloatingAssistant } from './FloatingAssistant';
 
 
 const StorefrontProductDetail = lazy(()=>import('./StorefrontProductDetail').then(m=>({default:m.StorefrontProductDetail})));
@@ -1273,6 +1274,7 @@ export default function App() {
   return (
     <>
       <AppRoutes />
+      <FloatingAssistant />
       <OfflineIndicator />
     </>
   );
