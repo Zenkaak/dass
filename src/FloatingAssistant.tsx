@@ -544,7 +544,7 @@ export function FloatingAssistant() {
               <option value="auto">Auto detect</option><option value="en">English</option><option value="sw">Kiswahili</option><option value="sheng">Sheng</option>
             </select>
           </div>
-          <div className="das-ai-messages" ref={listRef} aria-live="polite">
+          <div className={'das-ai-messages' + (messages.length === 1 && !sending ? ' is-welcome' : '')} ref={listRef} aria-live="polite">
             {messages.map((message, index) => (
               <div className={'das-ai-message ' + (message.role === 'user' ? 'is-user' : 'is-assistant')} key={index}>
                 {message.role === 'assistant' && <span className="das-ai-mini-avatar">{renderAvatarVisual(13)}</span>}
@@ -586,9 +586,10 @@ export function FloatingAssistant() {
               </div>
             ))}
             {sending && <div className="das-ai-message is-assistant"><span className="das-ai-mini-avatar">{renderAvatarVisual(13)}</span><div className="das-ai-bubble das-ai-typing"><i/><i/><i/></div></div>}
+            {messages.length === 1 && !sending && <p className="das-ai-welcome-note">Tell me what you’re looking for, or choose a suggestion below to get started.</p>}
           </div>
           {messages.length === 1 && (
-            <div className="das-ai-prompts">
+            <div className="das-ai-prompts is-welcome">
               {(isJack ? ['Show me available products','Help me compare products','What are your delivery options?'] : ['How do I create a shop?','Help with payments','I need account support']).map(prompt => <button key={prompt} type="button" onClick={() => sendMessage(prompt)}>{prompt}</button>)}
             </div>
           )}
