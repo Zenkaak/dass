@@ -83,11 +83,15 @@ export function FloatingAssistant() {
     event.preventDefault(); if(authBusy)return;
     setAuthBusy(true);setAuthError('');setAuthNotice('');
     try {
-      if(authMode==='login') {
-        const data=await authCall('login',{phone:authEmail,password:authPassword});
+      if(authMode==='login' && authStep==='details') {
+        const data=await authCall('begin-login',{email:authEmail,password:authPassword});
+        setAuthStep('verify');setAuthPassword('');
+        setAuthNotice(data.message||'A sign-in code has been sent to your email.');
+      } else if(authMode==='login') {
+        const data=await authCall('verify-login',{email:authEmail,code:authCode});
         window.dispatchEvent(new CustomEvent('dasmarket:buyer-authenticated',{detail:{customer:data.customer}}));
-        setAuthOpen(false);setAuthPassword('');
-        setMessages(current=>[...current,{role:'assistant',content:'You are signed in. I can now help you with your orders and account for this shop.'}]);
+        setAuthOpen(false);setAuthPassword('');setAuthCode('');
+        setMessages(current=>[...current,{role:'assistant',content:'Your email is verified and you are signed in. I can now help with your orders and account for this shop.'}]);
       } else if(authMode==='signup' && authStep==='details') {
         if(authPassword.length<10 || !/[A-Za-z]/.test(authPassword) || !/[0-9]/.test(authPassword)) throw new Error('Use at least 10 characters, including letters and numbers.');
         const data=await authCall('send-code',{email:authEmail});setAuthStep('verify');setAuthNotice(data.message||'A verification code has been sent to your email.');
@@ -336,11 +340,11 @@ export function FloatingAssistant() {
               {authMode==='signup'&&authStep==='details'&&<label>Full name<input required value={authName} onChange={e=>setAuthName(e.target.value)} autoComplete="name"/></label>}
               <label>Email address<input required type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} autoComplete="email"/></label>
               {authMode==='signup'&&authStep==='details'&&<label>Mobile number<input required value={authPhone} onChange={e=>setAuthPhone(e.target.value)} placeholder="07… or +254…" autoComplete="tel"/></label>}
-              {(authMode==='login'||(authMode==='signup'&&authStep==='details')||(authMode==='reset'&&authStep==='verify'))&&<label>{authMode==='reset'?'New password':'Password'}<input required type="password" minLength={10} maxLength={128} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} autoComplete={authMode==='login'?'current-password':'new-password'}/></label>}
+              {((authMode==='login'&&authStep==='details')||(authMode==='signup'&&authStep==='details')||(authMode==='reset'&&authStep==='verify'))&&<label>{authMode==='reset'?'New password':'Password'}<input required type="password" minLength={10} maxLength={128} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} autoComplete={authMode==='login'?'current-password':'new-password'}/></label>}
               {authStep==='verify'&&<label>6-digit email code<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={authCode} onChange={e=>setAuthCode(e.target.value.replace(/\D/g,'').slice(0,6))}/></label>}
               {authError&&<p className="das-ai-auth-error" role="alert">{authError}</p>}{authNotice&&<p className="das-ai-auth-notice" role="status">{authNotice}</p>}
-              <button className="das-ai-auth-submit" type="submit" disabled={authBusy}>{authBusy?'Please wait…':authMode==='login'?'Sign in':authMode==='signup'?(authStep==='details'?'Send verification code':'Create account'):(authStep==='details'?'Send reset code':'Update password')}</button>
-              {authMode==='login'&&<button className="das-ai-auth-link" type="button" onClick={()=>openAuth('reset')}>Forgot password?</button>}
+              <button className="das-ai-auth-submit" type="submit" disabled={authBusy}>{authBusy?'Please wait…':authMode==='login'?(authStep==='details'?'Continue':'Verify and sign in'):authMode==='signup'?(authStep==='details'?'Send verification code':'Create account'):(authStep==='details'?'Send reset code':'Update password')}</button>
+              {authMode==='login'&&authStep==='details'&&<button className="das-ai-auth-link" type="button" onClick={()=>openAuth('reset')}>Forgot password?</button>}{authStep==='verify'&&<button className="das-ai-auth-link" type="button" onClick={()=>{setAuthStep('details');setAuthCode('');setAuthNotice('');setAuthError('');}}>Change details / resend later</button>}
               {authMode!=='login'&&<button className="das-ai-auth-link" type="button" onClick={()=>{setAuthMode('login');setAuthStep('details');setAuthNotice('');setAuthError('');}}>Back to sign in</button>}
             </form></div>}
           {shopContact && (shopContact.whatsapp || shopContact.phone || shopContact.email) ? (
