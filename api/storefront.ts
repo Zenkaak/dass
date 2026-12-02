@@ -52,7 +52,7 @@ function productOut(p:any,includeMetadata=false){
   const value=typeof item==='string'?item:String(item?.url||item?.src||item?.publicUrl||item?.public_url||item?.key||item?.path||'');
   return resolveMediaUrl(value);
  }).filter(Boolean);
- return {id:p.id,name:p.name,description:p.description,images,imageUrl:images[0]||'',category:String(p.metadata?.category||(p.product_type==='data_bundle'?'Data bundles':p.product_type==='digital'?'Digital products':'Shop products')),parentCategory:String(p.metadata?.parent_category||''),spotlight:Boolean(p.metadata?.spotlight),testProduct:Boolean(p.metadata?.test_product),type:p.product_type,price:Number(p.price_minor)/100,currency:p.currency,stockQuantity:p.stock_quantity,active:p.is_active,sku:p.sku||'',ratingAverage:Number(p.rating_average||0),ratingCount:Number(p.rating_count||0),catalogRating:Number(p.metadata?.specifications?.rating||p.metadata?.rating||0),catalogRatingCount:Number(p.metadata?.specifications?.review_count||p.metadata?.review_count||0),condition:String(p.metadata?.condition||''),...(includeMetadata?{metadata:p.metadata||{}}:{})};
+ const categoryPath=String(p.metadata?.category_path||'');\n const categoryParts=categoryPath.split('>').map((part:string)=>part.trim()).filter(Boolean);\n return {id:p.id,name:p.name,description:p.description,images,imageUrl:images[0]||'',category:String(p.metadata?.category||categoryParts[1]||(p.product_type==='data_bundle'?'Data bundles':p.product_type==='digital'?'Digital products':'Shop products')),parentCategory:String(p.metadata?.parent_category||categoryParts[0]||''),categoryPath,spotlight:Boolean(p.metadata?.spotlight),testProduct:Boolean(p.metadata?.test_product),type:p.product_type,price:Number(p.price_minor)/100,currency:p.currency,stockQuantity:p.stock_quantity,active:p.is_active,sku:p.sku||'',ratingAverage:Number(p.rating_average||0),ratingCount:Number(p.rating_count||0),catalogRating:Number(p.metadata?.specifications?.rating||p.metadata?.rating||0),catalogRatingCount:Number(p.metadata?.specifications?.review_count||p.metadata?.review_count||0),condition:String(p.metadata?.condition||''),...(includeMetadata?{metadata:p.metadata||{}}:{})};
 }
 
 export default async function handler(req:any,res:any){
@@ -170,6 +170,10 @@ export default async function handler(req:any,res:any){
             SELECT 1 FROM unnest(string_to_array(COALESCE(p.metadata->>'category',''),'>')) AS category_part(value)
             WHERE lower(trim(category_part.value))=lower(trim(selected.value))
           )
+          OR EXISTS (
+            SELECT 1 FROM unnest(string_to_array(COALESCE(p.metadata->>'category_path',''),'>')) AS path_part(value)
+            WHERE lower(trim(path_part.value))=lower(trim(selected.value))
+          )
       ))
       AND (cardinality(${requestedIds}::uuid[])=0 OR p.id=ANY(${requestedIds}::uuid[]))
       AND (${requestedProductKey}='' OR p.sku=${requestedProductKey} OR p.id::text=${requestedProductKey})
@@ -187,6 +191,7 @@ export default async function handler(req:any,res:any){
       jsonb_build_object(
         'category',p.metadata->>'category',
         'parent_category',p.metadata->>'parent_category',
+        'category_path',p.metadata->>'category_path',
         'spotlight',p.metadata->'spotlight',
         'test_product',p.metadata->'test_product',
         'rating',p.metadata->'rating',
