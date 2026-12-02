@@ -3,7 +3,7 @@ import { MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw } 
 import './floating-assistant.css';
 
 type AssistantProduct = { id: string; name: string; description?: string; price: number; currency: string; stock: number | null; image?: string | null };
-type ChatMessage = { role: 'user' | 'assistant'; content: string; products?: AssistantProduct[] };
+type ChatMessage = { role: 'user' | 'assistant'; content: string; products?: AssistantProduct[]; shareUrl?: string; shareExpiresInDays?: number };
 function containsCredentialInput(value: string) {
   return /^\s*\d{6}\s*$/.test(value)
     || /\b(?:otp|verification\s+code|one[- ]time\s+code|reset\s+code|pin)\b.{0,18}\b\d{4,8}\b/i.test(value)
@@ -63,6 +63,30 @@ export function FloatingAssistant() {
     return platformHost && shopSlug ? '/' + encodeURIComponent(shopSlug) + '/buyer-login' : '/buyer-login';
   }, [shopSlug]);
 
+  useEffect(() => {
+    const onShare = (event: Event) => {
+      const detail = (event as CustomEvent<{url?:string;expiresInDays?:number}>).detail || {};
+      if (!detail.url) return;
+      setMessages(current => [...current, { role: 'assistant', content: 'Here is your secure cart link. You can open it on another device or share it with someone. The link expires in ' + String(detail.expiresInDays || 7) + ' days.', shareUrl: detail.url, shareExpiresInDays: detail.expiresInDays || 7 }]);
+      setError('');
+    };
+    const onError = (event: Event) => {
+      const detail = (event as CustomEvent<{message?:string}>).detail || {};
+      setError(detail.message || 'The cart link could not be created.');
+    };
+    const onRestored = (event: Event) => {
+      const detail = (event as CustomEvent<{shop?:string;itemCount?:number}>).detail || {};
+      setMessages(current => [...current, { role: 'assistant', content: 'Welcome! I restored ' + String(detail.itemCount || 'your') + ' item(s) from the shared cart. You can review everything before checkout.' }]);
+    };
+    window.addEventListener('dasmarket:assistant-share-link', onShare);
+    window.addEventListener('dasmarket:assistant-share-link-error', onError);
+    window.addEventListener('dasmarket:assistant-share-restored', onRestored);
+    return () => {
+      window.removeEventListener('dasmarket:assistant-share-link', onShare);
+      window.removeEventListener('dasmarket:assistant-share-link-error', onError);
+      window.removeEventListener('dasmarket:assistant-share-restored', onRestored);
+    };
+  }, []);
   useEffect(() => {
     if (!open) return;
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
@@ -150,6 +174,11 @@ export function FloatingAssistant() {
                 {message.role === 'assistant' && <span className="das-ai-mini-avatar">{isJack ? <ShoppingBag size={13}/> : <Sparkles size={13}/>}</span>}
                 <div className="das-ai-message-content">
                   <div className="das-ai-bubble">{message.content}</div>
+                  {message.role === 'assistant' && message.shareUrl ? (
+                    <a className="das-ai-shared-link" href={message.shareUrl} target="_blank" rel="noopener noreferrer">
+                      <ShoppingBag size={14}/> Open shared cart
+                    </a>
+                  ) : null}
                   {message.role === 'assistant' && message.products?.length ? (
                     <div className="das-ai-product-list">
                       {message.products.map(product => (
@@ -187,6 +216,9 @@ export function FloatingAssistant() {
             <div className="das-ai-checkout">
               <button className="das-ai-guided-checkout" type="button" onClick={() => sendMessage('Please guide me through checkout step by step. Help me review my cart and choose delivery and payment, then take me to the secure checkout to confirm and pay.')}>
                 <Sparkles size={15}/> Complete checkout with Jack
+              </button>
+              <button className="das-ai-share-cart" type="button" onClick={() => window.dispatchEvent(new CustomEvent('dasmarket:assistant-share-cart'))}>
+                <MessageCircle size={14}/> Share cart link
               </button>
               <a className="das-ai-direct-checkout" href={checkoutPath} onClick={event => {
                 event.preventDefault();
