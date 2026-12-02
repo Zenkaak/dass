@@ -131,8 +131,7 @@ async function openRouterReply(system: string, history: any[], model: string) {
   // Keep production inference free. A configured free model is preferred; otherwise
   // OpenRouter's live free-model router selects an available compatible model.
   const primary = model === 'openrouter/free' || model.endsWith(':free') ? model : 'openrouter/free';
-  // Keep every fallback on a free endpoint: a busy provider should not take Jack offline
-  // and must never silently route a shopper request to a billable model.
+  // Every fallback is explicitly free so recovery can never silently incur paid model usage.
   const defaultFreeFallbacks = [
     'nvidia/nemotron-3.5-lightning:free',
     'google/gemma-4-26b-a4b-it:free',
@@ -144,49 +143,60 @@ async function openRouterReply(system: string, history: any[], model: string) {
     .split(',')
     .map(value => value.trim())
     .filter(value => value.endsWith(':free'));
-  const fallbackModels = [...new Set([...(configuredFallbacks.length ? configuredFallbacks : defaultFreeFallbacks)].filter(value => value !== primary))];
-  const models = fallbackModels.length ? fallbackModels : undefined;
-  let lastError: any = null;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + key,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': env('APP_URL') || 'https://dasmarket.co.ke',
-          'X-Title': 'DASMARKET AI',
-        },
-        body: JSON.stringify({
-          model: primary,
-          ...(models ? { models } : {}),
-          // Let OpenRouter use its default reliability-aware provider routing.\n          provider: { allow_fallbacks: true },
-          messages: [{ role: 'system', content: system }, ...history],
-          temperature: 0.35,
-          max_tokens: 700,
-        }),
-        signal: AbortSignal.timeout(25_000),
-      });
-      const payload: any = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const detail = safeText(payload?.error?.message || '', 250);
-        console.error('[DASMARKET AI] OpenRouter request failed:', response.status, detail);
-        lastError = new Error(response.status === 429 ? 'AI_RATE_LIMIT' : 'AI_UPSTREAM');
-        if (response.status < 500 && response.status !== 429) break;
-        continue;
-      }
-      const content = payload?.choices?.[0]?.message?.content;
-      if (typeof content !== 'string' || !content.trim()) {
-        lastError = new Error('AI_EMPTY');
-        continue;
-      }
-      return content.trim().slice(0, 6000);
-    } catch (error: any) {
-      lastError = error;
-      console.error('[DASMARKET AI] OpenRouter attempt failed:', safeText(error?.message || error, 200));
-    }
+  const fallbackModels = [...new Set(
+    (configuredFallbacks.length ? configuredFallbacks : defaultFreeFallbacks)
+      .filter(value => value !== primary)
+  )];
+  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + key,
+      'Content-Type': 'application/json',
+      'HTTP-Referer': env('APP_URL') || 'https://dasmarket.co.ke',
+      'X-Title': 'DASMARKET AI',
+    },
+    body: JSON.stringify({
+      model: primary,
+      ...(fallbackModels.length ? { models: fallbackModels } : {}),
+      provider: { allow_fallbacks: true },
+      messages: [{ role: 'system', content: system }, ...history],
+      temperature: 0.35,
+      max_tokens: 700,
+    }),
+    signal: AbortSignal.timeout(25_000),
+  });
+  const payload: any = await response.json().catch(() => ({}));
+  const error = payload?.error || {};
+  const metadata = error?.metadata || {};
+  const failedModel = safeText(payload?.model || primary, 120);
+  const failedProvider = safeText(metadata?.provider_name || metadata?.provider || '', 100);
+  const errorCode = safeText(error?.code || metadata?.provider_code || '', 80);
+  const detail = safeText(error?.message || '', 250);
+  if (!response.ok) {
+    console.error('[DASMARKET AI] OpenRouter failed:', JSON.stringify({
+      status: response.status,
+      model: failedModel,
+      provider: failedProvider || undefined,
+      code: errorCode || undefined,
+      message: detail || undefined,
+    }));
+    if (response.status === 429) throw new Error('AI_RATE_LIMIT');
+    throw new Error('AI_UPSTREAM');
   }
-  throw lastError || new Error('AI_UPSTREAM');
+  const content = payload?.choices?.[0]?.message?.content;
+  if (typeof content !== 'string' || !content.trim()) {
+    console.error('[DASMARKET AI] OpenRouter returned an empty response:', JSON.stringify({
+      model: failedModel,
+      provider: safeText(payload?.provider || '', 100) || undefined,
+    }));
+    throw new Error('AI_EMPTY');
+  }
+  console.info('[DASMARKET AI] OpenRouter response served:', JSON.stringify({
+    model: failedModel,
+    provider: safeText(payload?.provider || '', 100) || undefined,
+    usedFallback: Boolean(payload?.model && payload.model !== primary),
+  }));
+  return content.trim().slice(0, 6000);
 }
 
 export default async function handler(req: any, res: any) {
