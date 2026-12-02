@@ -77,3 +77,19 @@
 .das-ai-human-handover{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;padding:7px 12px;background:#fbfcfe;border-top:1px solid #edf0f4}
 .das-ai-human-handover span{flex-basis:100%;text-align:center;color:#778397;font-size:9px}
 .das-ai-human-handover a{padding:6px 11px;border-radius:8px;background:#edf4f0;color:#286044;text-decoration:none;font-size:10px;font-weight:650}
+
+
+.das-ai-account-compact{justify-content:center;padding:7px 12px;gap:8px}
+.das-ai-account-compact button{flex:0 1 145px;min-height:30px}
+.das-ai-auth-backdrop{position:absolute;inset:0;z-index:20;background:rgba(10,24,43,.48);display:flex;align-items:center;justify-content:center;padding:14px;border-radius:inherit}
+.das-ai-auth-modal{width:min(100%,360px);max-height:92%;overflow:auto;background:#fff;border:1px solid #e3e9f1;border-radius:16px;padding:16px;box-shadow:0 18px 55px rgba(10,24,43,.24);display:flex;flex-direction:column;gap:11px}
+.das-ai-auth-head{display:flex;align-items:center;justify-content:space-between;color:#172b4d;font-size:15px;font-weight:700}
+.das-ai-auth-head button{border:0;background:#f0f3f7;border-radius:8px;width:30px;height:30px;font-size:21px;color:#42536a;cursor:pointer}
+.das-ai-auth-modal label{display:flex;flex-direction:column;gap:5px;color:#34445b;font-size:11px;font-weight:650}
+.das-ai-auth-modal input{height:40px;width:100%;box-sizing:border-box;border:1px solid #d9e1eb;border-radius:9px;padding:0 10px;font:inherit;font-size:13px;color:#172b4d;outline:none}
+.das-ai-auth-modal input:focus{border-color:#54759f;box-shadow:0 0 0 3px #54759f20}
+.das-ai-auth-submit{min-height:40px;border:0;border-radius:10px;background:#172b4d;color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.das-ai-auth-submit:disabled{opacity:.55;cursor:wait}
+.das-ai-auth-link{border:0;background:transparent;color:#526985;text-decoration:underline;font:inherit;font-size:11px;cursor:pointer}
+.das-ai-auth-error,.das-ai-auth-notice{margin:0;padding:8px 9px;border-radius:8px;font-size:10px;line-height:1.4}
+.das-ai-auth-error{background:#fff1f0;color:#a52c2c}.das-ai-auth-notice{background:#eef7f0;color:#286044}
