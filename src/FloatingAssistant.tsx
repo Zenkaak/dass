@@ -185,13 +185,16 @@ export function FloatingAssistant() {
           )}
           {isJack && (
             <div className="das-ai-checkout">
-              <a href={checkoutPath} onClick={event => {
+              <button className="das-ai-guided-checkout" type="button" onClick={() => sendMessage('Please guide me through checkout step by step. Help me review my cart and choose delivery and payment, then take me to the secure checkout to confirm and pay.')}>
+                <Sparkles size={15}/> Complete checkout with Jack
+              </button>
+              <a className="das-ai-direct-checkout" href={checkoutPath} onClick={event => {
                 event.preventDefault();
                 window.dispatchEvent(new CustomEvent('dasmarket:assistant-checkout'));
               }}>
                 <ShoppingBag size={15}/> Continue to secure checkout
               </a>
-              <small>Review your cart and complete payment through this shop’s checkout.</small>
+              <small>Jack can guide you, but your personal details and payment are completed securely in the shop checkout.</small>
               <a className="das-ai-account-link" href={buyerLoginPath} onClick={event => {
                 event.preventDefault();
                 window.dispatchEvent(new CustomEvent('dasmarket:assistant-signin'));
