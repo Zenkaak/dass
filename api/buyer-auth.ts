@@ -117,7 +117,7 @@ export default async function handler(req:any,res:any){
   }
   if(req.method==='POST'&&action==='begin-login'){
    const email=String(body.email||'').trim().toLowerCase().slice(0,254),password=String(body.password||'');
-   if(!/^\\S+@\\S+\\.\\S+$/.test(email)||!password)return send(res,400,{error:'Enter your email address and password.'});
+   if(!/^\S+@\S+\.\S+$/.test(email)||!password)return send(res,400,{error:'Enter your email address and password.'});
    const users=await sql`SELECT u.id,u.display_name,u.password_hash,u.password_salt,u.phone_verified_at,u.phone,c.email AS profile_email FROM public.users u JOIN public.store_customers c ON c.user_id=u.id AND c.tenant_id=${tenantId} WHERE lower(c.email)=${email} LIMIT 1`;
    const user=users[0];
    if(!user||!user.password_hash||!user.password_salt||!equal(passwordHash(password,user.password_salt),user.password_hash))return send(res,401,{error:'Invalid email or password.'});
