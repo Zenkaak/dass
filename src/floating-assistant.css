@@ -36,3 +36,6 @@
 .das-ai-product-info small{font-size:9px;color:#778397}
 .das-ai-product-info button{margin-top:3px;border:0;border-radius:7px;background:#edf2f8;color:#213a5d;padding:5px 9px;font-size:10px;font-weight:650;cursor:pointer}
 .das-ai-product-info button:disabled{opacity:.45;cursor:not-allowed}
+
+.das-ai-checkout .das-ai-account-link{min-height:28px;background:transparent;color:#52647d;text-decoration:underline;font-size:10px;font-weight:500}
+.das-ai-checkout .das-ai-account-link:hover{background:#f4f6f9;color:#172b4d}
