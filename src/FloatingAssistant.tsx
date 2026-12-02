@@ -207,7 +207,7 @@ export function FloatingAssistant() {
     busyRef.current = true;
     try {
       let cartSnapshot:any[] = [];
-      if (isJack && /\\b(?:my\\s+)?cart\\b|\\b(?:what|items?)\\s+(?:is|are)\\s+in\\s+(?:my\\s+)?cart\\b/i.test(content)) {
+      if (isJack && /\b(?:my\s+)?cart\b|\b(?:what|items?)\s+(?:is|are)\s+in\s+(?:my\s+)?cart\b/i.test(content)) {
         cartSnapshot = await new Promise<any[]>(resolve => {
           let settled = false;
           const finish = (value:any[]) => { if (!settled) { settled = true; resolve(value); } };
