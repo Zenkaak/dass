@@ -300,6 +300,35 @@ export function FloatingAssistant() {
     return () => mq.removeEventListener('change', syncViewport);
   }, []);
 
+  // Track the actually visible mobile viewport. Android Chrome can keep the
+  // layout viewport at full height when the software keyboard opens; using
+  // VisualViewport keeps the chat composer attached to the keyboard instead
+  // of leaving an empty strip below it.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const syncChatViewport = () => {
+      const height = viewport?.height || window.innerHeight;
+      const top = viewport?.offsetTop || 0;
+      document.documentElement.style.setProperty('--das-ai-vv-height', Math.round(height) + 'px');
+      document.documentElement.style.setProperty('--das-ai-vv-top', Math.max(0, Math.round(top)) + 'px');
+    };
+    const previousHeight = document.documentElement.style.getPropertyValue('--das-ai-vv-height');
+    const previousTop = document.documentElement.style.getPropertyValue('--das-ai-vv-top');
+    syncChatViewport();
+    viewport?.addEventListener('resize', syncChatViewport);
+    viewport?.addEventListener('scroll', syncChatViewport);
+    window.addEventListener('resize', syncChatViewport, { passive: true });
+    return () => {
+      viewport?.removeEventListener('resize', syncChatViewport);
+      viewport?.removeEventListener('scroll', syncChatViewport);
+      window.removeEventListener('resize', syncChatViewport);
+      if (previousHeight) document.documentElement.style.setProperty('--das-ai-vv-height', previousHeight);
+      else document.documentElement.style.removeProperty('--das-ai-vv-height');
+      if (previousTop) document.documentElement.style.setProperty('--das-ai-vv-top', previousTop);
+      else document.documentElement.style.removeProperty('--das-ai-vv-top');
+    };
+  }, []);
+
   useEffect(() => {
     const splitActive = open && isWideViewport && !fullscreen;
     const lockScroll = open && (!isWideViewport || fullscreen);
