@@ -333,7 +333,8 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
   const addAssistantProduct=(event:Event)=>{
    const productId=String((event as CustomEvent<{productId?:string}>).detail?.productId||'').trim();
    const activeSlug=slugRef.current;
-   if(!productId||!activeSlug)return;
+   const report=(success:boolean,message:string,productName?:string)=>window.dispatchEvent(new CustomEvent('dasmarket:assistant-cart-result',{detail:{productId,success,message,productName}}));
+   if(!productId||!activeSlug){report(false,'I could not identify this shop or product. Please try again.');return;}
    void fetch('/api/storefront?slug='+encodeURIComponent(activeSlug)+'&limit=1&productKey='+encodeURIComponent(productId),{credentials:'same-origin',cache:'no-store'})
     .then(async response=>{
      const data=await readApiResponse(response);
@@ -341,10 +342,11 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
      const product=(data.products||[]).find((item:any)=>String(item.id)===productId);
      if(!product)throw Error('That product is no longer available.');
      setProducts((current:LiveProduct[])=>current.some(item=>item.id===productId)?current.map(item=>item.id===productId?product:item):[product,...current]);
-     if(product.stockQuantity===0)return;
+     if(product.stockQuantity===0){report(false,'Sorry, '+product.name+' is out of stock.');return;}
      updateCart(current=>({...current,[productId]:Math.min(99,product.stockQuantity??99,(current[productId]||0)+1)}));
+     report(true,'',product.name);
     })
-    .catch(error=>console.warn('Jack add-to-cart failed:',error));
+    .catch(error=>{const message=error?.message||'Could not add this item to your cart. Please try again.';report(false,message);console.warn('Jack add-to-cart failed:',error);});
   };
   window.addEventListener('dasmarket:assistant-add-to-cart',addAssistantProduct);
   const openAssistantProduct=(event:Event)=>{
