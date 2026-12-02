@@ -101,3 +101,32 @@
 .das-ai-auth-error{background:#fff1f0;color:#a52c2c}.das-ai-auth-notice{background:#eef7f0;color:#286044}
 
 .das-ai-cartbtn{position:relative;z-index:3;flex:0 0 36px;width:36px;height:34px;min-width:36px;visibility:visible;opacity:1;border:0;border-radius:9px;background:#ffffff20;color:#fff;display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;padding:0 6px}.das-ai-cartbtn span{min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#fff;color:#172b4d;font-size:10px;font-weight:800;line-height:17px;text-align:center}.das-ai-product-info button:disabled{opacity:.75;cursor:default}.das-ai-product-info button:disabled:not(:first-of-type){background:#e7f4ec;color:#187344}
+
+
+/* Jack storefront chat polish: clearer type, tighter controls and a deliberate welcome state. */
+.das-ai-root[data-assistant="jack"]{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;color:#18283d}
+.das-ai-root[data-assistant="jack"] .das-ai-header{background:linear-gradient(125deg,#142943 0%,#1e3b61 100%);padding-inline:16px}
+.das-ai-root[data-assistant="jack"] .das-ai-heading strong{font-size:16px;letter-spacing:-.025em;font-weight:750}
+.das-ai-root[data-assistant="jack"] .das-ai-heading small{font-size:11px;letter-spacing:.005em}
+.das-ai-root[data-assistant="jack"] .das-ai-save-row{padding:8px 15px;background:#fff}
+.das-ai-root[data-assistant="jack"] .das-ai-language{padding:8px 16px;background:#fff;font-size:11px}
+.das-ai-root[data-assistant="jack"] .das-ai-messages{background:linear-gradient(180deg,#f7f9fc 0%,#f4f7fb 100%);padding:16px 15px 12px;gap:14px}
+.das-ai-root[data-assistant="jack"] .das-ai-bubble{font-family:inherit;font-size:13.5px;line-height:1.62;letter-spacing:.002em}
+.das-ai-root[data-assistant="jack"] .das-ai-message.is-user .das-ai-bubble{font-weight:550}
+.das-ai-root[data-assistant="jack"] .das-ai-messages.is-welcome{justify-content:center;align-items:stretch;gap:10px;padding:20px 18px}
+.das-ai-root[data-assistant="jack"] .das-ai-messages.is-welcome .das-ai-message{width:100%;max-width:100%;flex-direction:column;align-items:center;gap:10px}
+.das-ai-root[data-assistant="jack"] .das-ai-messages.is-welcome .das-ai-mini-avatar{width:48px;height:48px;flex:0 0 48px;box-shadow:0 5px 18px rgba(23,43,77,.12)}
+.das-ai-root[data-assistant="jack"] .das-ai-messages.is-welcome .das-ai-message-content{align-items:center;width:100%}
+.das-ai-root[data-assistant="jack"] .das-ai-messages.is-welcome .das-ai-bubble{max-width:340px;padding:5px 12px;border:0;background:transparent;text-align:center;font-size:15px;line-height:1.6;font-weight:550;color:#243a56}
+.das-ai-welcome-note{max-width:270px;margin:0 auto;color:#78869a;font-size:12px;line-height:1.55;text-align:center}
+.das-ai-root[data-assistant="jack"] .das-ai-prompts.is-welcome{justify-content:center;gap:8px;padding:2px 16px 14px;background:#f4f7fb}
+.das-ai-root[data-assistant="jack"] .das-ai-prompts.is-welcome button{border-color:#d8e2ef;background:#fff;color:#2d496d;font-family:inherit;font-size:11px;font-weight:600;padding:8px 11px;box-shadow:0 1px 2px rgba(16,24,40,.03)}
+.das-ai-root[data-assistant="jack"] .das-ai-prompts.is-welcome button:hover{border-color:#9eb3cd;background:#fafdff}
+.das-ai-root[data-assistant="jack"] .das-ai-compose{padding:11px 13px;background:#fff}
+.das-ai-root[data-assistant="jack"] .das-ai-compose input{font-family:inherit;font-size:13px;border-radius:13px;background:#fbfcfe}
+.das-ai-root[data-assistant="jack"] .das-ai-compose button{border-radius:12px;background:#1c3b61}
+@media(max-width:640px){
+ .das-ai-root[data-assistant="jack"] .das-ai-messages.is-welcome{padding:18px 16px;gap:8px}
+ .das-ai-root[data-assistant="jack"] .das-ai-prompts.is-welcome{padding:0 14px 12px}
+ .das-ai-root[data-assistant="jack"] .das-ai-prompts.is-welcome button{font-size:10.5px}
+}
