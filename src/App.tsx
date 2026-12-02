@@ -356,7 +356,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
      if(!product)throw Error('That product is no longer available.');
      setProducts((current:LiveProduct[])=>current.some(item=>item.id===productId)?current.map(item=>item.id===productId?product:item):[product,...current]);
      if(product.stockQuantity===0){report(false,'Sorry, '+product.name+' is out of stock.');return;}
-     updateCart(current=>({...current,[productId]:Math.min(99,product.stockQuantity??99,(current[productId]||0)+1)}));
+     updateCart(current=>({...current,[productId]:Math.min(99,product.stockQuantity??99,(current[productId]||0)+requestedQuantity)}));
      report(true,'',product.name);
     })
     .catch(error=>{const message=error?.message||'Could not add this item to your cart. Please try again.';report(false,message);console.warn('Jack add-to-cart failed:',error);});
