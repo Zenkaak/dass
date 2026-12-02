@@ -132,7 +132,7 @@ export default async function handler(req:any,res:any){
   }
   if(req.method==='POST'&&action==='verify-login'){
    const email=String(body.email||'').trim().toLowerCase().slice(0,254),code=String(body.code||'');
-   if(!/^\\S+@\\S+\\.\\S+$/.test(email)||!/^\\d{6}$/.test(code))return send(res,400,{error:'Enter your email address and the 6-digit code.'});
+   if(!/^\S+@\S+\.\S+$/.test(email)||!/^\d{6}$/.test(code))return send(res,400,{error:'Enter your email address and the 6-digit code.'});
    const users=await sql`SELECT u.id,u.phone FROM public.users u JOIN public.store_customers c ON c.user_id=u.id AND c.tenant_id=${tenantId} WHERE lower(c.email)=${email} LIMIT 1`;
    const user=users[0];
    if(!user||!await verify(sql,email,'login',code))return send(res,400,{error:'The code is invalid, expired, or attempts exceeded.'});
