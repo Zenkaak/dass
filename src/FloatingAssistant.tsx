@@ -47,12 +47,18 @@ export function FloatingAssistant() {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
-  const shopSlug = useMemo(() => {
+  const initialShopSlug = useMemo(() => {
     const host = window.location.hostname.toLowerCase();
     if (host.endsWith('.dasmarket.co.ke') && !['www','app','mambu'].includes(host.split('.')[0])) return host.split('.')[0];
     const path = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
     return path.length ? path[0] : '';
   }, []);
+  const [shopSlug,setShopSlug] = useState(initialShopSlug);
+  useEffect(()=>{
+    const onShopResolved=(event:Event)=>{const resolved=String((event as CustomEvent<{slug?:string}>).detail?.slug||'').trim().toLowerCase();if(resolved)setShopSlug(resolved);};
+    window.addEventListener('dasmarket:shop-resolved',onShopResolved);
+    return()=>window.removeEventListener('dasmarket:shop-resolved',onShopResolved);
+  },[]);
 
   const persistenceKey = useMemo(() => 'das-ai-save-' + assistant + '-' + (shopSlug || 'platform'), [assistant, shopSlug]);
   const [saveConversation, setSaveConversation] = useState(() => {
