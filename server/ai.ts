@@ -476,7 +476,7 @@ export default async function handler(req: any, res: any) {
         conversationId = inserted[0]?.id ? String(inserted[0].id) : null;
       }
     }
-    return send(res, 200, { ok: true, assistant, reply, model, products: productsForUi, conversationId, pendingAction });
+    return send(res, 200, { ok: true, assistant, reply, model, products: productsForUi, conversationId, pendingAction, persistenceWarning: body.persistConversation === true && !persistenceIdentity ? 'Sign in to save this conversation to your account.' : undefined });
   } catch (error: any) {
     const code = String(error?.message || '');
     if (code === 'AI_NOT_CONFIGURED') return send(res, 503, { error: 'AI assistants are not configured yet. Please contact DASMARKET support.' });
