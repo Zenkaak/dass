@@ -67,6 +67,7 @@ export function FloatingAssistant() {
   const [conversationId, setConversationId] = useState('');
   const [loadingSavedChat, setLoadingSavedChat] = useState(false);
   const [confirmingActionToken, setConfirmingActionToken] = useState('');
+  const [addingProductIds, setAddingProductIds] = useState<string[]>([]);
   const [shopContact, setShopContact] = useState<AssistantContact | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login'|'signup'|'reset'>('login');
@@ -324,8 +325,8 @@ export function FloatingAssistant() {
                             <strong>{product.name}</strong>
                             <span>{new Intl.NumberFormat('en-KE', { style: 'currency', currency: product.currency || 'KES', maximumFractionDigits: 0 }).format(Number(product.price || 0))}</span>
                             {product.stock === 0 ? <small>Out of stock</small> : product.stock == null ? <small>Stock not specified</small> : <small>Available</small>}
-                            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('dasmarket:assistant-open-product', { detail: { productId: product.id } }))}>View details</button>
-                            <button type="button" disabled={product.stock === 0} onClick={() => window.dispatchEvent(new CustomEvent('dasmarket:assistant-add-to-cart', { detail: { productId: product.id } }))}>Add to cart</button>
+                            <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('dasmarket:assistant-open-product', { detail: { productId: product.id } })); }}>View details</button>
+                            <button type="button" disabled={product.stock === 0 || addingProductIds.includes(product.id)} onClick={() => { setAddingProductIds(current => current.includes(product.id) ? current : [...current, product.id]); window.dispatchEvent(new CustomEvent('dasmarket:assistant-add-to-cart', { detail: { productId: product.id } })); }}>{addingProductIds.includes(product.id) ? 'Adding…' : 'Add to cart'}</button>
                           </div>
                         </article>
                       ))}
