@@ -39,11 +39,24 @@ function customer(row:any){return {id:row.id,name:row.full_name,email:row.email|
 export default async function handler(req:any,res:any){
  res.setHeader('Cache-Control','no-store');
  if(!['GET','POST'].includes(req.method))return send(res,405,{error:'Method not allowed'});
- const body=req.body||{},action=String(req.query?.action||body.action||''),slug=String(req.method==='GET'?req.query?.slug:body.slug||'').toLowerCase().trim();
- if(!/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/.test(slug)){res.setHeader('Cache-Control','no-store');return send(res,400,{error:'Invalid shop.'});}
+ const body=req.body||{},action=String(req.query?.action||body.action||'');
+ let slug=String(req.method==='GET'?req.query?.slug:body.slug||'').toLowerCase().trim();
+ const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim().split(':')[0].toLowerCase();
  if(req.method==='POST'&&!hasDatabaseConfig()&&action!=='logout')return send(res,503,{error:'DASNET database connection is not configured. Set DATABASE_URL or POSTGRES_URL.'});
  try{
   const sql=db();
+  // Resolve custom-domain shops from the verified request hostname. This is the
+  // source of truth when a custom-domain storefront has not hydrated its client slug yet.
+  if(host&& !host.endsWith('.dasmarket.co.ke') && host!=='dasmarket.co.ke' && !['localhost','127.0.0.1'].includes(host)){
+   const mapped=await sql`SELECT t.slug FROM public.domains d JOIN public.tenants t ON t.id=d.tenant_id WHERE lower(d.hostname)=${host} AND d.status='active' AND d.verified_at IS NOT NULL AND t.status IN ('trial','active') LIMIT 1`;
+   if(mapped.length)slug=String(mapped[0].slug||'').toLowerCase().trim();
+  }
+  // Tenant subdomains can safely resolve from their first hostname label.
+  if(!slug&&host.endsWith('.dasmarket.co.ke')){
+   const label=host.slice(0,-'.dasmarket.co.ke'.length).split('.').pop()||'';
+   if(label&&!['www','app','mambu','adm'].includes(label))slug=label;
+  }
+  if(!/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/.test(slug)){res.setHeader('Cache-Control','no-store');return send(res,400,{error:'Invalid shop.'});}
   // Expire only this shop's temporary suspension before resolving its buyer tenant.
   await sql`UPDATE public.tenants SET status=COALESCE(NULLIF(status_before_ban,'banned'),'active'),status_before_ban=NULL,ban_reason=NULL,ban_expires_at=NULL,updated_at=now() WHERE slug=${slug} AND status='banned' AND ban_expires_at IS NOT NULL AND ban_expires_at<=now()`;
   const shops=await sql`SELECT id,name FROM public.tenants WHERE slug=${slug} AND status IN ('trial','active') LIMIT 1`;
