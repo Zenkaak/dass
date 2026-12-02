@@ -285,7 +285,7 @@ export function FloatingAssistant() {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ assistant, shopSlug: isJack ? shopSlug : undefined, language, messages: next.slice(-12), cartSnapshot, persistConversation: saveConversation, conversationId }),
+        body: JSON.stringify({ assistant, shopSlug: isJack ? shopSlug : undefined, language, messages: next.slice(-12), persistConversation: saveConversation, conversationId }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.reply) throw new Error(data.error || 'I couldn’t respond just now. Please try again.');
