@@ -368,7 +368,6 @@ export default async function handler(req: any, res: any) {
     } else {
       const seller = await getSeller(sql, req);
       sellerForActions = seller;
-      if (seller) contactForUi = { phone: safeText(seller.contact_phone || seller.whatsapp_number, 80), whatsapp: safeText(seller.whatsapp_number || seller.contact_phone, 80), email: safeText(seller.contact_email, 254) };
       if (seller?.user_id && seller?.tenant_id) persistenceIdentity = { userId: String(seller.user_id), tenantId: String(seller.tenant_id) };
       if (assistant === 'seller' && !seller) return send(res, 401, { error: 'Sign in to your seller account to use the business assistant.' });
       if (assistant === 'dasbot' && !seller) {
