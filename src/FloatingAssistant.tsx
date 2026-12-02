@@ -264,13 +264,22 @@ export function FloatingAssistant() {
     setSending(true);
     busyRef.current = true;
     try {
-      let cartSnapshot:any[] = [];
-      if (isJack && /\b(?:my\s+)?cart\b|\b(?:what|items?)\s+(?:is|are)\s+in\s+(?:my\s+)?cart\b/i.test(content)) {
+      const cartIntent = isJack && /\b(?:my\s+)?cart\b|\b(?:what|items?)\s+(?:is|are)\s+in\s+(?:my\s+)?cart\b/i.test(content);
+      if (cartIntent) {
         const cartItems = await requestLiveCartSnapshot();
-        // The AI API expects a product-ID keyed object, not the array returned by the storefront event.
-        cartSnapshot = Object.fromEntries(cartItems
-          .filter(item => item && typeof item.id === 'string' && Number(item.quantity) > 0)
-          .map(item => [item.id, { name: item.name, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice) || 0, currency: item.currency || 'KES' }]));
+        const validItems = cartItems.filter(item => item && typeof item.id === 'string' && Number(item.quantity) > 0);
+        if (!validItems.length) {
+          setMessages(current => [...current, { role: 'assistant', content: 'I could not read your live storefront cart just now. I don’t want to tell you it is empty when the cart may still contain items. Please open the cart icon to view the current items, or try asking me again.' }]);
+        } else {
+          const totalQuantity = validItems.reduce((sum, item) => sum + Math.max(0, Number(item.quantity) || 0), 0);
+          const totalValue = validItems.reduce((sum, item) => sum + Math.max(0, Number(item.quantity) || 0) * Math.max(0, Number(item.unitPrice) || 0), 0);
+          const lines = validItems.map(item => '• ' + String(item.name || 'Item') + ' × ' + Number(item.quantity) + ' — KES ' + (Math.max(0, Number(item.unitPrice) || 0) * Number(item.quantity)).toLocaleString('en-KE')).join('\\n');
+          setMessages(current => [...current, { role: 'assistant', content: 'Your live cart has ' + totalQuantity + ' item' + (totalQuantity === 1 ? '' : 's') + ':\\n\\n' + lines + '\\n\\nCart total: KES ' + totalValue.toLocaleString('en-KE') + '. You can tap the cart icon above to review your items and proceed to checkout.' }]);
+        }
+        setSending(false);
+        busyRef.current = false;
+        inputRef.current?.focus();
+        return;
       }
       const response = await fetch('/api/ai', {
         method: 'POST',
