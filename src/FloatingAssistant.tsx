@@ -1,0 +1,130 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Bot, MessageCircle, Send, Sparkles, X, ShoppingBag, CircleHelp, RotateCcw } from 'lucide-react';
+import './floating-assistant.css';
+
+type ChatMessage = { role: 'user' | 'assistant'; content: string };
+const PLATFORM_HOSTS = new Set(['dasmarket.co.ke','www.dasmarket.co.ke','app.dasmarket.co.ke','mambu.dasmarket.co.ke','localhost','127.0.0.1']);
+const PLATFORM_PATHS = new Set(['','login','signup','reset-password','dashboard','platform-admin','create-online-store','ecommerce-platform','sell-online-with-mpesa','custom-domain-online-store','online-store-management']);
+
+function assistantForLocation() {
+  const host = window.location.hostname.toLowerCase();
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  const first = path.split('/')[0] || '';
+  if (host.startsWith('adm.')) return 'dasbot' as const;
+  if (host.endsWith('.dasmarket.co.ke')) {
+    const sub = host.split('.')[0];
+    return ['www','app','mambu'].includes(sub) ? 'dasbot' as const : 'jack' as const;
+  }
+  if (PLATFORM_HOSTS.has(host) || host.endsWith('.vercel.app') || host.endsWith('.run.app') || host.endsWith('.googleusercontent.com') || host.endsWith('.aistudio.google.com')) {
+    return PLATFORM_PATHS.has(first) ? 'dasbot' as const : 'jack' as const;
+  }
+  return 'jack' as const;
+}
+
+export function FloatingAssistant() {
+  const assistant = useMemo(assistantForLocation, []);
+  const isJack = assistant === 'jack';
+  const name = isJack ? 'Jack' : 'DasBot';
+  const greeting = isJack
+    ? 'Hey! I’m Jack, your shopping assistant. Ask me about products, prices or what suits your needs.'
+    : 'Hi! I’m DasBot, your DASMARKET assistant. I can help with shops, accounts, payments and platform support.';
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: greeting }]);
+  const [language, setLanguage] = useState('auto');
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const busyRef = useRef(false);
+  const shopSlug = useMemo(() => {
+    const host = window.location.hostname.toLowerCase();
+    if (host.endsWith('.dasmarket.co.ke') && !['www','app','mambu'].includes(host.split('.')[0])) return host.split('.')[0];
+    const path = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+    return path.length ? path[0] : '';
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+    inputRef.current?.focus();
+  }, [open, messages, sending]);
+
+  async function sendMessage(value?: string) {
+    const content = String(value ?? draft).trim();
+    if (!content || busyRef.current) return;
+    const next: ChatMessage[] = [...messages, { role: 'user', content }];
+    setMessages(next);
+    setDraft('');
+    setError('');
+    setSending(true);
+    busyRef.current = true;
+    try {
+      const response = await fetch('/api/ai', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assistant, shopSlug: isJack ? shopSlug : undefined, language, messages: next.slice(-12) }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.reply) throw new Error(data.error || 'I couldn’t respond just now. Please try again.');
+      setMessages(current => [...current, { role: 'assistant', content: String(data.reply) }]);
+    } catch (e: any) {
+      setError(e?.message || 'Connection problem. Please try again.');
+    } finally {
+      setSending(false);
+      busyRef.current = false;
+      inputRef.current?.focus();
+    }
+  }
+
+  function resetChat() {
+    setMessages([{ role: 'assistant', content: greeting }]);
+    setError('');
+    setDraft('');
+  }
+
+  return (
+    <div className="das-ai-root" data-assistant={assistant}>
+      {open && (
+        <section className="das-ai-panel" aria-label={name + ' chat'} role="dialog" aria-modal="false">
+          <header className="das-ai-header">
+            <div className="das-ai-avatar" aria-hidden="true"><span>{isJack ? <ShoppingBag size={19}/> : <Sparkles size={19}/>}</span></div>
+            <div className="das-ai-heading"><strong>{name}</strong><small>{isJack ? 'Shopping assistant' : 'DASMARKET support'} · Usually replies instantly</small></div>
+            <button className="das-ai-iconbtn" type="button" aria-label="Start a new chat" onClick={resetChat}><RotateCcw size={17}/></button>
+            <button className="das-ai-iconbtn" type="button" aria-label="Close chat" onClick={() => setOpen(false)}><X size={19}/></button>
+          </header>
+          <div className="das-ai-language">
+            <span>Reply language</span>
+            <select value={language} onChange={e => setLanguage(e.target.value)} aria-label="Reply language">
+              <option value="auto">Auto detect</option><option value="en">English</option><option value="sw">Kiswahili</option><option value="sheng">Sheng</option>
+            </select>
+          </div>
+          <div className="das-ai-messages" ref={listRef} aria-live="polite">
+            {messages.map((message, index) => (
+              <div className={'das-ai-message ' + (message.role === 'user' ? 'is-user' : 'is-assistant')} key={index}>
+                {message.role === 'assistant' && <span className="das-ai-mini-avatar">{isJack ? <ShoppingBag size={13}/> : <Sparkles size={13}/>}</span>}
+                <div className="das-ai-bubble">{message.content}</div>
+              </div>
+            ))}
+            {sending && <div className="das-ai-message is-assistant"><span className="das-ai-mini-avatar">{isJack ? <ShoppingBag size={13}/> : <Sparkles size={13}/>}</span><div className="das-ai-bubble das-ai-typing"><i/><i/><i/></div></div>}
+          </div>
+          {messages.length === 1 && (
+            <div className="das-ai-prompts">
+              {(isJack ? ['Show me available products','Help me compare products','What would you recommend?'] : ['How do I create a shop?','Help with payments','I need account support']).map(prompt => <button key={prompt} type="button" onClick={() => sendMessage(prompt)}>{prompt}</button>)}
+            </div>
+          )}
+          {error && <div className="das-ai-error" role="alert">{error}</div>}
+          <form className="das-ai-compose" onSubmit={e => { e.preventDefault(); void sendMessage(); }}>
+            <input ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)} placeholder={isJack ? 'Ask Jack about this shop…' : 'Ask DasBot anything…'} maxLength={1800} aria-label="Your message" />
+            <button type="submit" disabled={!draft.trim() || sending} aria-label="Send message"><Send size={17}/></button>
+          </form>
+          <div className="das-ai-footnote"><CircleHelp size={12}/> AI can make mistakes. Verify important details.</div>
+        </section>
+      )}
+      <button className={'das-ai-launcher' + (open ? ' is-open' : '')} type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close assistant' : 'Open ' + name}>
+        {open ? <X size={23}/> : <><span className="das-ai-launcher-avatar">{isJack ? <ShoppingBag size={19}/> : <Sparkles size={20}/>}</span><span className="das-ai-launcher-label">{name}</span><MessageCircle className="das-ai-launcher-chat" size={16}/></>}
+      </button>
+    </div>
+  );
+}
