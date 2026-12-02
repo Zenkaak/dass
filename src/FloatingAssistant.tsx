@@ -8,7 +8,7 @@ type AssistantContact = { phone?: string; whatsapp?: string; email?: string };
 type ChatMessage = { role: 'user' | 'assistant'; content: string; products?: AssistantProduct[]; shareUrl?: string; shareExpiresInDays?: number; pendingAction?: PendingSellerAction };
 function containsCredentialInput(value: string) {
   return /^\s*\d{6}\s*$/.test(value)
-    || /\b(?:otp|verification\s+code|one[- ]time\s+code|reset\s+code|pin)\b.{0,18}\b\d{4,8}\b/i.test(value)
+    || /\b(?:otp|code|verification\s+code|one[- ]time\s+code|reset\s+code|pin)\b.{0,18}\b\d{4,8}\b/i.test(value)
     || /\b(?:password|passcode)\s*(?:is|:|=)\s*\S{4,}/i.test(value)
     || /\bsk-[A-Za-z0-9_-]{12,}\b/.test(value)
     || /\b(?:api\s+key|secret\s+key)\b\s*(?:is|:|=)\s*\S{8,}/i.test(value);
