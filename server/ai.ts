@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { ensureRuntimeSchema, getDb, hasDatabaseConfig } from './db.js';
+import { parseSearchIntent } from './search.js';
 
 const env = (key: string) => String(process.env[key] || '').trim();
 const send = (res: any, status: number, body: unknown) => res.status(status).json(body);
@@ -435,20 +436,51 @@ export default async function handler(req: any, res: any) {
           AND (${referencedOrderNumber}='' OR upper(o.order_number)=upper(${referencedOrderNumber}))
         ORDER BY o.created_at DESC LIMIT 8
       ` : [];
+      const aiIntent = parseSearchIntent(query);
+      const aiFts = aiIntent.ftsQuery;
+      const aiMaxMinor = aiIntent.maxPriceKes !== null ? aiIntent.maxPriceKes * 100 : null;
+      const aiMinMinor = aiIntent.minPriceKes !== null ? aiIntent.minPriceKes * 100 : null;
+      const aiPattern = '%' + query.slice(0, 70) + '%';
       const products = cartIntent || orderIntent ? [] : await sql`
-        SELECT id, name, slug, description, price_minor, currency, stock_quantity, images,
-               COALESCE(metadata->>'category','') AS category
-        FROM public.products
-        WHERE tenant_id=${shop.id} AND is_active=true
-          AND (name ILIKE ${'%' + query.slice(0, 70) + '%'}
-            OR COALESCE(description,'') ILIKE ${'%' + query.slice(0, 70) + '%'}
-            OR COALESCE(metadata->>'category','') ILIKE ${'%' + query.slice(0, 70) + '%'})
-        ORDER BY created_at DESC LIMIT 12
+        SELECT p.id, p.name, p.slug, p.sku, p.description, p.price_minor, p.currency, p.stock_quantity, p.images,
+               COALESCE(p.metadata->>'category','') AS category,
+               COALESCE(p.metadata->>'brand', p.metadata->'specifications'->>'brand', '') AS brand,
+               COALESCE(p.metadata->>'seo_keywords','') AS seo_keywords,
+               COALESCE(rs.avg_rating, NULLIF(p.metadata->'specifications'->>'rating','')::numeric, NULLIF(p.metadata->>'rating','')::numeric, NULLIF(p.metadata->>'market_rating','')::numeric, 0) AS rating_avg,
+               COALESCE(rs.rev_count, 0) AS review_count,
+               CASE WHEN ${aiFts}='' THEN 0::real ELSE
+                 ts_rank_cd(
+                   to_tsvector('english', COALESCE(p.name,'') || ' ' || COALESCE(p.sku,'') || ' ' || COALESCE(p.metadata->>'category','') || ' ' || COALESCE(p.metadata->>'parent_category','') || ' ' || COALESCE(p.metadata->>'brand',p.metadata->'specifications'->>'brand','') || ' ' || COALESCE(p.metadata->>'seo_keywords','') || ' ' || LEFT(COALESCE(p.description,''),600)),
+                   to_tsquery('english', ${aiFts})
+                 ) + (CASE WHEN p.name ILIKE ${aiPattern} THEN 1.5::real ELSE 0::real END)
+               END AS relevance
+        FROM public.products p
+        LEFT JOIN LATERAL (
+          SELECT AVG(r.rating)::numeric(3,2) AS avg_rating, COUNT(*)::int AS rev_count
+          FROM public.product_reviews r
+          WHERE r.tenant_id = p.tenant_id AND r.product_id = p.id AND r.status = 'published'
+        ) rs ON true
+        WHERE p.tenant_id=${shop.id} AND p.is_active=true
+          AND (${aiMaxMinor === null} OR p.price_minor <= ${aiMaxMinor})
+          AND (${aiMinMinor === null} OR p.price_minor >= ${aiMinMinor})
+          AND (
+            (${aiFts}='' AND (p.name ILIKE ${aiPattern} OR COALESCE(p.description,'') ILIKE ${aiPattern} OR COALESCE(p.metadata->>'category','') ILIKE ${aiPattern}))
+            OR (${aiFts}<>'' AND (
+              to_tsvector('english', COALESCE(p.name,'') || ' ' || COALESCE(p.sku,'') || ' ' || COALESCE(p.metadata->>'category','') || ' ' || COALESCE(p.metadata->>'parent_category','') || ' ' || COALESCE(p.metadata->>'brand',p.metadata->'specifications'->>'brand','') || ' ' || COALESCE(p.metadata->>'seo_keywords','') || ' ' || LEFT(COALESCE(p.description,''),600)) @@ to_tsquery('english', ${aiFts})
+              OR p.name ILIKE ${aiPattern}
+            ))
+          )
+        ORDER BY relevance DESC, COALESCE(rs.rev_count, 0) DESC, p.created_at DESC
+        LIMIT 12
       `;
       const catalogue = products.map((p: any) => ({
-        id: p.id, name: p.name, slug: p.slug, description: safeText(p.description, 500),
+        id: p.id, name: p.name, slug: p.slug, sku: p.sku, brand: p.brand,
+        description: safeText(p.description, 450),
         price: Number(p.price_minor) / 100, currency: String(p.currency || 'KES'),
         stock: p.stock_quantity, category: p.category,
+        rating: Number(p.rating_avg || 0) > 0 ? Number(Number(p.rating_avg).toFixed(1)) : null,
+        reviewCount: Number(p.review_count || 0),
+        keywords: safeText(p.seo_keywords, 180),
         image: Array.isArray(p.images) ? p.images[0] : null,
         url: '/' + shop.slug + '/' + p.slug,
       }));
@@ -460,7 +492,7 @@ export default async function handler(req: any, res: any) {
       }))).filter((item:any,index:number,all:any[])=>all.findIndex((candidate:any)=>candidate.id===item.id)===index).slice(0,8) : [];
       productsForUi = cartIntent || (orderIntent && !reorderIntent) ? [] : reorderIntent ? reorderProducts : catalogue;
       system = [
-        'You are Jack, the friendly AI shopping assistant for ' + shop.name + ', a DASMARKET shop.',
+        'You are Jack, the friendly AI shopping assistant for ' + shop.name + '.',
         languageInstruction(language),
         'For ordinary product recommendations, use only the supplied live catalogue. For reorder requests, use the verified saved order lines and matching active products supplied separately. Never invent prices, discounts, stock, delivery fees, policies, URLs, or order statuses.',
         'If the catalogue does not answer the question, say what you cannot verify and offer to connect the shopper to the seller.',

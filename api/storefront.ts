@@ -6,6 +6,7 @@ import {
   handleSeoShopLogo,
   handleSeoHtmlRequest,
 } from '../server/seo.js';
+import { parseSearchIntent } from '../server/search.js';
 
 const send=(res:any,s:number,b:unknown)=>res.status(s).json(b);
 const db=()=>getDb();
@@ -60,7 +61,7 @@ function productOut(p:any,includeMetadata=false){
  }).filter(Boolean);
  const categoryPath=String(p.metadata?.category_path||'');
  const categoryParts=categoryPath.split('>').map((part:string)=>part.trim()).filter(Boolean);
- return {id:p.id,name:p.name,description:p.description,images,imageUrl:images[0]||'',category:String(p.metadata?.category||categoryParts[1]||(p.product_type==='data_bundle'?'Data bundles':p.product_type==='digital'?'Digital products':'Shop products')),parentCategory:String(p.metadata?.parent_category||categoryParts[0]||''),categoryPath,spotlight:Boolean(p.metadata?.spotlight),testProduct:Boolean(p.metadata?.test_product),type:p.product_type,price:Number(p.price_minor)/100,currency:p.currency,stockQuantity:p.stock_quantity,active:p.is_active,sku:p.sku||'',ratingAverage:Number(p.rating_average||0),ratingCount:Number(p.rating_count||0),catalogRating:Number(p.metadata?.specifications?.rating||p.metadata?.rating||0),catalogRatingCount:Number(p.metadata?.specifications?.review_count||p.metadata?.review_count||0),condition:String(p.metadata?.condition||''),...(includeMetadata?{metadata:p.metadata||{}}:{})};
+ return {id:p.id,name:p.name,description:p.description,images,imageUrl:images[0]||'',category:String(p.metadata?.category||categoryParts[1]||(p.product_type==='data_bundle'?'Data bundles':p.product_type==='digital'?'Digital products':'Shop products')),parentCategory:String(p.metadata?.parent_category||categoryParts[0]||''),categoryPath,brand:String(p.metadata?.brand||p.metadata?.specifications?.brand||'').trim(),seoKeywords:String(p.metadata?.seo_keywords||'').trim(),spotlight:Boolean(p.metadata?.spotlight),testProduct:Boolean(p.metadata?.test_product),type:p.product_type,price:Number(p.price_minor)/100,currency:p.currency,stockQuantity:p.stock_quantity,active:p.is_active,sku:p.sku||'',ratingAverage:Number(p.rating_average||0),ratingCount:Number(p.rating_count||0),catalogRating:Number(p.metadata?.specifications?.rating||p.metadata?.rating||p.metadata?.market_rating||0),catalogRatingCount:Number(p.metadata?.specifications?.review_count||p.metadata?.review_count||0),condition:String(p.metadata?.condition||''),...(includeMetadata?{metadata:p.metadata||{}}:{})};
 }
 
 export default async function handler(req:any,res:any){
@@ -87,6 +88,11 @@ export default async function handler(req:any,res:any){
     {src:'/pwa-512x512.png',sizes:'512x512',type:'image/png',purpose:'any'},
     {src:'/pwa-maskable-512x512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}
    ];
+   const kingsleyIcons=[
+    {src:'/kingsley-icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},
+    {src:'/kingsley-icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'},
+    {src:'/kingsley-icon-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}
+   ];
    const base={theme_color:'#0f52ba',background_color:'#f8fafc',display:'standalone',icons};
    res.setHeader('Cache-Control','no-store');
    res.setHeader('Content-Type','application/manifest+json; charset=utf-8');
@@ -112,7 +118,8 @@ export default async function handler(req:any,res:any){
    const actualSlug=String(row?.slug||storeSlug||'').trim();
    const start=custom||tenantSub||!actualSlug?'/':'/'+encodeURIComponent(actualSlug);
    const theme=/^#[0-9a-f]{6}$/i.test(String(row?.theme||''))?String(row.theme):'#ea580c';
-   return res.status(200).json({...base,id:start,name,short_name:name||'Shop',description:String(row?.description||'Browse products, place orders and shop online.').slice(0,200),theme_color:theme,start_url:start,scope:start});
+   const isKingsley=actualSlug==='kingsley'||bareHost==='blackhole.co.ke';
+   return res.status(200).json({...base,icons:isKingsley?kingsleyIcons:icons,id:start,name,short_name:name||'Shop',description:String(row?.description||'Browse products, place orders and shop online.').slice(0,200),theme_color:theme,start_url:start,scope:start});
   }
   const customHost=Boolean(host&&host!=='dasmarket.co.ke'&&host!=='www.dasmarket.co.ke'&&!host.endsWith('.dasmarket.co.ke')&&!host.endsWith('.vercel.app')&&!host.endsWith('.run.app')&&!host.endsWith('.googleusercontent.com')&&!host.endsWith('.aistudio.google.com')&&host!=='localhost'&&host!=='127.0.0.1');
   if(customHost){
@@ -126,12 +133,17 @@ export default async function handler(req:any,res:any){
 
   const requestedLimit=Math.max(1,Math.min(60,Number(req.query?.limit)||24));
   const requestedOffset=Math.max(0,Number(req.query?.offset)||0);
-  const requestedSearch=String(req.query?.search||'').trim().slice(0,120);
+  const requestedSearch=String(req.query?.search||'').trim().slice(0,140);
   const requestedCategory=String(req.query?.category||'').trim().slice(0,100);
   const requestedProductKey=String(req.query?.productKey||'').trim().slice(0,120);
   const requestedIds=String(req.query?.ids||'').split(',').map((id:string)=>id.trim()).filter((id:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)).slice(0,50);
   const isDetailFetch=Boolean(requestedProductKey||requestedIds.length>0);
+  const searchIntent=parseSearchIntent(requestedSearch);
   const searchPattern=requestedSearch?('%'+requestedSearch+'%'):'';
+  const ftsQuery=searchIntent.ftsQuery;
+  const maxPriceMinor=searchIntent.maxPriceKes!==null?searchIntent.maxPriceKes*100:null;
+  const minPriceMinor=searchIntent.minPriceKes!==null?searchIntent.minPriceKes*100:null;
+  const hasSearchCriteria=Boolean(ftsQuery||searchPattern||maxPriceMinor!==null||minPriceMinor!==null);
   const cacheKey=!requestedIds.length?`${customHost?host:'platform'}|${slug}|${requestedLimit}|${requestedOffset}|${requestedCategory}|${requestedSearch}|${requestedProductKey}`:'';
   if(cacheKey){
    const cached=storefrontCache.get(cacheKey);
@@ -177,9 +189,26 @@ export default async function handler(req:any,res:any){
     WHERE t.slug=${slug} AND t.status IN ('trial','active')
     LIMIT 1
   ), filtered_products AS (
-    SELECT p.id,p.created_at FROM public.products p JOIN target_tenant t ON t.id=p.tenant_id
+    SELECT p.id,p.created_at,
+      CASE WHEN ${ftsQuery}='' THEN 0::real ELSE
+        ts_rank_cd(
+          to_tsvector('english', COALESCE(p.name,'') || ' ' || COALESCE(p.sku,'') || ' ' || COALESCE(p.metadata->>'category','') || ' ' || COALESCE(p.metadata->>'parent_category','') || ' ' || COALESCE(p.metadata->>'brand',p.metadata->'specifications'->>'brand','') || ' ' || COALESCE(p.metadata->>'seo_keywords','') || ' ' || LEFT(COALESCE(p.description,''),600)),
+          to_tsquery('english', ${ftsQuery})
+        ) + (CASE WHEN p.name ILIKE ${searchPattern} THEN 1.5::real ELSE 0::real END) + (CASE WHEN COALESCE(p.metadata->>'spotlight','false')='true' THEN 0.25::real ELSE 0::real END)
+      END AS relevance_score
+    FROM public.products p JOIN target_tenant t ON t.id=p.tenant_id
     WHERE p.is_active=true
-      AND (${requestedSearch}='' OR (p.name || ' ' || COALESCE(p.sku,'') || ' ' || COALESCE(p.metadata->>'category','') || ' ' || COALESCE(p.metadata->>'parent_category','')) ILIKE ${searchPattern})
+      AND (${!hasSearchCriteria} OR (
+        (${maxPriceMinor===null} OR p.price_minor<=${maxPriceMinor})
+        AND (${minPriceMinor===null} OR p.price_minor>=${minPriceMinor})
+        AND (
+          ${ftsQuery}='' AND (${searchPattern}='' OR (p.name || ' ' || COALESCE(p.sku,'') || ' ' || COALESCE(p.metadata->>'category','') || ' ' || COALESCE(p.metadata->>'parent_category','')) ILIKE ${searchPattern})
+          OR (
+            to_tsvector('english', COALESCE(p.name,'') || ' ' || COALESCE(p.sku,'') || ' ' || COALESCE(p.metadata->>'category','') || ' ' || COALESCE(p.metadata->>'parent_category','') || ' ' || COALESCE(p.metadata->>'brand',p.metadata->'specifications'->>'brand','') || ' ' || COALESCE(p.metadata->>'seo_keywords','') || ' ' || LEFT(COALESCE(p.description,''),600)) @@ to_tsquery('english', ${ftsQuery})
+            OR (${searchPattern}<>'' AND (p.name || ' ' || COALESCE(p.sku,'') || ' ' || COALESCE(p.metadata->>'category','') || ' ' || COALESCE(p.metadata->>'parent_category','')) ILIKE ${searchPattern})
+          )
+        )
+      ))
       AND (${requestedCategory}='' OR EXISTS (
         SELECT 1 FROM unnest(string_to_array(${requestedCategory},'|')) AS selected(value)
         WHERE lower(trim(COALESCE(p.metadata->>'parent_category','')))=lower(trim(selected.value))
@@ -210,16 +239,19 @@ export default async function handler(req:any,res:any){
         'category',p.metadata->>'category',
         'parent_category',p.metadata->>'parent_category',
         'category_path',p.metadata->>'category_path',
+        'brand',COALESCE(p.metadata->>'brand',p.metadata->'specifications'->>'brand'),
+        'seo_keywords',p.metadata->>'seo_keywords',
         'spotlight',p.metadata->'spotlight',
         'test_product',p.metadata->'test_product',
         'rating',p.metadata->'rating',
+        'market_rating',p.metadata->'market_rating',
         'review_count',p.metadata->'review_count',
         'specifications',p.metadata->'specifications'
       ) AS metadata,
-      p.sku,p.created_at
+      p.sku,p.created_at,fp.relevance_score
     FROM filtered_products fp
     JOIN public.products p ON p.id=fp.id
-    ORDER BY p.created_at DESC,p.id DESC LIMIT ${fetchLimit} OFFSET ${requestedOffset}
+    ORDER BY fp.relevance_score DESC,p.created_at DESC,p.id DESC LIMIT ${fetchLimit} OFFSET ${requestedOffset}
   ), review_stats AS (
     SELECT r.product_id,AVG(r.rating)::numeric(3,2) AS rating_average,COUNT(*)::int AS rating_count
     FROM public.product_reviews r
@@ -231,7 +263,7 @@ export default async function handler(req:any,res:any){
     SELECT p.*,COALESCE(rs.rating_average,0) AS rating_average,COALESCE(rs.rating_count,0) AS rating_count
     FROM product_page_base p LEFT JOIN review_stats rs ON rs.product_id=p.id
   ), page_data AS (
-    SELECT COALESCE(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,'product_type',p.product_type,'price_minor',p.price_minor,'currency',p.currency,'stock_quantity',p.stock_quantity,'is_active',p.is_active,'images',p.images,'metadata',p.metadata,'sku',p.sku,'rating_average',p.rating_average,'rating_count',p.rating_count) ORDER BY p.created_at DESC,p.id DESC),'[]'::jsonb) AS products FROM product_page p
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,'product_type',p.product_type,'price_minor',p.price_minor,'currency',p.currency,'stock_quantity',p.stock_quantity,'is_active',p.is_active,'images',p.images,'metadata',p.metadata,'sku',p.sku,'rating_average',p.rating_average,'rating_count',p.rating_count) ORDER BY p.relevance_score DESC,p.created_at DESC,p.id DESC),'[]'::jsonb) AS products FROM product_page p
   ), product_total AS (
     SELECT CASE WHEN ${cachedTotal!==null} THEN ${cachedTotal??0}::int ELSE (SELECT COUNT(*)::int FROM filtered_products) END AS total
   )
@@ -254,7 +286,8 @@ export default async function handler(req:any,res:any){
    totalCountCache.set(countCacheKey,{expires:Date.now()+60000,total:totalProducts});
   }
   const resolvedLogo=resolveMediaUrl(String(row.logo_url||''));
-  const safeLogoUrl=resolvedLogo.startsWith('data:')&&resolvedLogo.length>65536?'':resolvedLogo;
+  const isKingsleyShop=row.slug==='kingsley'||bareHost==='blackhole.co.ke';
+  const safeLogoUrl=(resolvedLogo.startsWith('data:')&&resolvedLogo.length>65536?'':resolvedLogo)||(isKingsleyShop?'/kingsley-logo.jpg':'');
   const hasMore=cachedTotal!==null?rawProducts.length>requestedLimit:requestedOffset+slicedProducts.length<totalProducts;
   const payload={shop:{name:row.shop_name,slug:row.slug,description:row.description||'',logoUrl:safeLogoUrl,whatsappNumber:row.contact_phone||row.whatsapp_number||'',contactPhone:row.contact_phone||row.whatsapp_number||'',contactEmail:row.contact_email||'',termsAndConditions:row.terms_and_conditions||'',privacyPolicy:row.privacy_policy||'',returnPolicy:row.return_policy||'',deliveryPolicy:row.delivery_policy||'',deliveryHomeFee:Number(row.delivery_home_fee_minor||0)/100,deliveryPickupFee:Number(row.delivery_pickup_fee_minor||0)/100,cashOnDeliveryEnabled:!!row.cash_on_delivery_enabled,cashOnPickupEnabled:!!row.cash_on_pickup_enabled,faqs:Array.isArray(row.storefront_faqs)?row.storefront_faqs:[],theme:/^#[0-9a-f]{6}$/i.test(String(row.storefront_theme||''))?row.storefront_theme:'#e47a13'},products:slicedProducts.map((p:any)=>productOut(p,false)),totalProducts,nextOffset:requestedOffset+slicedProducts.length,hasMore};
   if(cacheKey){

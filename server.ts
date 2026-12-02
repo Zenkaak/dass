@@ -253,6 +253,14 @@ async function startServer() {
     const meta = await resolveStoreMeta(host, safeSlug);
     const rootScoped = isCustom || Boolean(tenantSub) || !meta.slug;
     const baseStart = rootScoped ? '/' : `/${encodeURIComponent(meta.slug)}`;
+    const isKingsleyManifest = meta.slug === 'kingsley' || host.replace(/^www\./, '') === 'blackhole.co.ke';
+    const storeIcons = isKingsleyManifest
+      ? [
+          { src: '/kingsley-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/kingsley-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/kingsley-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ]
+      : standardIcons;
     res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.status(200).json({
@@ -265,7 +273,7 @@ async function startServer() {
       display: 'standalone',
       start_url: baseStart,
       scope: baseStart,
-      icons: standardIcons,
+      icons: storeIcons,
     });
   });
 

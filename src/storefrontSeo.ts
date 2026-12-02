@@ -148,11 +148,12 @@ function resolveCanonicalOrigin(): { origin: string; displayHost: string } {
   return { origin: window.location.origin, displayHost: hostname };
 }
 
-function resolveHttpsLogo(origin: string, shopLogoUrl: string | undefined, isKingsleyOrCustom: boolean): string {
+function resolveHttpsLogo(origin: string, shopLogoUrl: string | undefined, isKingsley: boolean): string {
   const raw = String(shopLogoUrl || '').trim();
   if (/^https?:\/\//i.test(raw)) return raw;
-  if (isKingsleyOrCustom) return `${origin}/shop-logo.jpg`;
-  return `${origin}/apple-touch-icon.png`;
+  if (raw.startsWith('/')) return `${origin}${raw}`;
+  if (isKingsley) return `${origin}/kingsley-logo.jpg`;
+  return `${origin}/shop-logo.jpg`;
 }
 
 export function applyStorefrontSeo(input: StorefrontSeoInput): void {
@@ -164,7 +165,8 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
   const isKingsley = input.slug === 'kingsley' || isBlackhole || /kingsley/i.test(brandName);
   const basePath = input.isHostScoped ? '' : input.slug ? `/${encodeURIComponent(input.slug)}` : '';
   const homeUrl = `${origin}${basePath || '/'}`;
-  const logoUrl = resolveHttpsLogo(origin, input.shopLogoUrl, isKingsley || input.isHostScoped);
+  const logoUrl = resolveHttpsLogo(origin, input.shopLogoUrl, isKingsley);
+  const appleTouchUrl = isKingsley ? `${origin}/kingsley-icon-512.png` : logoUrl;
 
   if (isKingsley || isBlackhole) {
     upsertMeta(
@@ -178,8 +180,8 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
   upsertMeta('meta[name="apple-mobile-web-app-title"]', { name: 'apple-mobile-web-app-title' }, brandName);
   upsertMeta('meta[property="og:site_name"]', { property: 'og:site_name' }, brandName);
   upsertMeta('meta[property="og:locale"]', { property: 'og:locale' }, 'en_KE');
-  upsertLink('icon', logoUrl);
-  upsertLink('apple-touch-icon', logoUrl);
+  upsertLink('icon', logoUrl, { type: 'image/jpeg' });
+  upsertLink('apple-touch-icon', appleTouchUrl);
 
   const isPrivateBuyerRoute =
     PRIVATE_BUYER_PAGES.has(input.buyerPage) ||
@@ -200,6 +202,9 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
 
   let pageTitle = `${brandName} | Online Shopping for Electronics, Fashion, Phones & Home`;
   let pageDescription = defaultShopDesc;
+  let pageKeywords = isKingsley
+    ? 'KINGSLEY COLLECTION, blackhole.co.ke, online shopping Kenya, electronics Kenya, smartphones Nairobi, laptops Kenya, fashion Kenya, home appliances, beauty Kenya'
+    : `${brandName}, ${displayHost}, online shopping Kenya`;
   let canonicalUrl = homeUrl;
   let robotsContent = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
   let ogType = 'website';
@@ -299,6 +304,9 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
         : (product as any).catalogRatingCount || 0,
     );
 
+    const productBrand = String(product.brand || '').trim();
+    pageKeywords = String(product.seoKeywords || '').trim() || `${shortTitle}, ${product.category || 'Products'}, ${brandName}, buy online Kenya, ${displayHost}`;
+
     graph.push(
       {
         '@type': 'BreadcrumbList',
@@ -311,7 +319,12 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
         url: canonicalUrl,
         sku: product.sku || product.id,
         category: product.category || 'Shop products',
-        description: truncateAtWord(cleanPlainText(product.description || product.name), 320),
+        keywords: pageKeywords,
+        brand: {
+          '@type': 'Brand',
+          name: productBrand && !/^generic$/i.test(productBrand) ? productBrand : brandName,
+        },
+        description: truncateAtWord(cleanPlainText(product.description || product.name), 360),
         image: productImages.length ? productImages : [logoUrl],
         offers: {
           '@type': 'Offer',
@@ -332,6 +345,16 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
             '@type': 'Organization',
             name: brandName,
             url: homeUrl,
+          },
+          shippingDetails: {
+            '@type': 'OfferShippingDetails',
+            shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'KE' },
+          },
+          hasMerchantReturnPolicy: {
+            '@type': 'MerchantReturnPolicy',
+            applicableCountry: 'KE',
+            returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+            merchantReturnDays: 7,
           },
         },
         ...(ratingValue > 0 && reviewCount > 0
@@ -381,6 +404,7 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
       canonicalUrl = route ? `${origin}${basePath}/${route}` : homeUrl;
       pageTitle = `${input.filter} - Best Price Online in Kenya | ${brandName}`;
       pageDescription = `Shop ${input.filter} online at ${brandName} (${displayHost}). Compare prices, specs & fast Kenya delivery across ${input.totalProducts > 0 ? `${input.totalProducts.toLocaleString('en-KE')}+` : 'quality'} products.`;
+      pageKeywords = `${input.filter}, ${input.filter} Kenya, buy ${input.filter} online, ${brandName}, ${displayHost}`;
 
       const listItems = input.products.slice(0, 12).map((p, idx) => ({
         '@type': 'ListItem',
@@ -419,6 +443,7 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
         url: homeUrl,
         name: pageTitle,
         description: pageDescription,
+        keywords: pageKeywords,
         isPartOf: { '@id': `${homeUrl}#website` },
         inLanguage: 'en-KE',
       });
@@ -440,6 +465,7 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
 
   document.title = pageTitle;
   upsertMeta('meta[name="description"]', { name: 'description' }, pageDescription);
+  upsertMeta('meta[name="keywords"]', { name: 'keywords' }, pageKeywords);
   upsertMeta('meta[name="robots"]', { name: 'robots' }, robotsContent);
   upsertLink('canonical', canonicalUrl);
 

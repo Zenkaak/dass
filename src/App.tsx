@@ -510,7 +510,8 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
  const normalizedFilter=filter.trim().toLocaleLowerCase();
  const normalizedSearch=search.trim().toLocaleLowerCase();
  const categoryMatches=(productCategoryValue:string,selectedValue:string,parentCategoryValue='',categoryPathValue='')=>{const productCategory=String(productCategoryValue||'').trim().toLocaleLowerCase();const parentCategory=String(parentCategoryValue||'').trim().toLocaleLowerCase();const categoryParts=[...String(categoryPathValue||'').split('>'),...productCategory.split('>')].map(part=>part.trim().toLocaleLowerCase()).filter(Boolean);if(!selectedValue||selectedValue==='all products')return true;const parent=storefrontCategories.find(group=>group.name.toLocaleLowerCase()===selectedValue);if(parent){const allowed=[parent.name,...parent.subcategories.filter(child=>!child.startsWith('All '))].map(value=>value.toLocaleLowerCase());return allowed.includes(parentCategory)||allowed.includes(productCategory)||categoryParts.some(part=>allowed.includes(part));}return parentCategory===selectedValue||productCategory===selectedValue||categoryParts.includes(selectedValue);};
- const visible=useMemo(()=>products.filter(p=>{const haystack=[p.name,p.description,p.category,p.parentCategory,p.sku].filter(Boolean).join(' ').toLocaleLowerCase();return categoryMatches(p.category,normalizedFilter,p.parentCategory,(p as any).categoryPath)&&haystack.includes(normalizedSearch)}),[products,normalizedFilter,normalizedSearch]);
+ const matchesSearchTokens=(p:LiveProduct,query:string)=>{const q=query.trim().toLocaleLowerCase();if(!q)return true;const haystack=[p.name,p.description,p.category,p.parentCategory,p.brand,p.seoKeywords,p.sku].filter(Boolean).join(' ').toLocaleLowerCase();if(haystack.includes(q))return true;const stop=new Set(['buy','best','cheap','for','in','kenya','nairobi','online','price','under','below','kes','ksh']);const cleaned=q.replace(/\b(?:under|below|above|over)\s*(?:kes|ksh|sh\.?)?\s*\d[\d,]*\s*k?\b/gi,' ').split(/\s+/).map(t=>t.trim()).filter(t=>t.length>=2&&!stop.has(t));if(!cleaned.length)return true;return cleaned.every(t=>haystack.includes(t));};
+ const visible=useMemo(()=>products.filter(p=>categoryMatches(p.category,normalizedFilter,p.parentCategory,(p as any).categoryPath)&&matchesSearchTokens(p,normalizedSearch)),[products,normalizedFilter,normalizedSearch]);
  const sortedVisible=useMemo(()=>[...visible].sort((a,b)=>sortOrder==='price-low'?a.price-b.price:sortOrder==='price-high'?b.price-a.price:sortOrder==='name'?a.name.localeCompare(b.name):0),[visible,sortOrder]);
  const mixedProducts=sortedVisible;
  const collectionKey=buyerPage.startsWith('collection/')?buyerPage.slice('collection/'.length):'';
@@ -540,7 +541,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
  const collectionSorted=useMemo(()=>{
   const collectionBase=collectionKey==='featured-products'?(products.some(p=>p.spotlight)?products.filter(p=>p.spotlight):products.filter(p=>Boolean(p.images?.[0]||p.imageUrl)).slice(0,5)):collectionKey==='top-picks'?[...products].sort((a,b)=>(b.ratingAverage||0)-(a.ratingAverage||0)||(b.ratingCount||0)-(a.ratingCount||0)):products;
   const matchesPriceBand=(price:number)=>{if(priceBand==='under-1000')return price<1000;if(priceBand==='1000-5000')return price>=1000&&price<=5000;if(priceBand==='5000-15000')return price>5000&&price<=15000;if(priceBand==='15000-plus')return price>15000;return true;};
-  const filtered=collectionBase.filter(p=>{const queryMatch=[p.name,p.description,p.category,p.parentCategory,p.sku].filter(Boolean).join(' ').toLocaleLowerCase().includes(normalizedSearch);const stockMatch=!inStockOnly||p.stockQuantity!==0;return categoryMatches(p.category,normalizedFilter,p.parentCategory)&&queryMatch&&stockMatch&&matchesPriceBand(Number(p.price||0));});
+  const filtered=collectionBase.filter(p=>{const stockMatch=!inStockOnly||p.stockQuantity!==0;return categoryMatches(p.category,normalizedFilter,p.parentCategory)&&matchesSearchTokens(p,normalizedSearch)&&stockMatch&&matchesPriceBand(Number(p.price||0));});
   return [...filtered].sort((a,b)=>sortOrder==='price-low'?a.price-b.price:sortOrder==='price-high'?b.price-a.price:sortOrder==='rating'?(b.ratingAverage||0)-(a.ratingAverage||0)||(b.ratingCount||0)-(a.ratingCount||0):sortOrder==='name'?a.name.localeCompare(b.name):0);
  },[products,collectionKey,normalizedSearch,inStockOnly,normalizedFilter,priceBand,sortOrder]);
  const storePreviewProducts=useMemo(()=>{const groups=new Map<string,typeof products>();for(const product of products){const key=String(product.category||'Other').trim()||'Other';if(!groups.has(key))groups.set(key,[]);groups.get(key)!.push(product)}const buckets=[...groups.values()];const mixed:typeof products=[];for(let index=0;buckets.some(bucket=>bucket.length>index);index++){for(const bucket of buckets){if(bucket[index])mixed.push(bucket[index])}}return mixed},[products]);
@@ -730,9 +731,11 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
       </button>
       <a className="sf-brand" href={buyerPath('store')} aria-label={shop?.name||'Store home'} title={shop?.name||'Store'} onClick={e=>{e.preventDefault();navigateBuyerPage('store')}}>
        <strong className="sf-brand-name">{(()=>{const words=String(shop?.name||'').trim().split(/\s+/).filter(Boolean);if(!words.length)return 'STORE';return words[0].toLowerCase()==='the'&&words.length>1?words[1]:words[0];})()}</strong>
-       <span className={'sf-brand-badge'+(shop?.logoUrl?' has-logo':'')} aria-hidden="true">
-        {shop?.logoUrl?<img src={shop.logoUrl} alt=""/>:<Star size={12} fill="#ffffff" strokeWidth={2}/>}
-       </span>
+       {(()=>{const headerLogo=shop?.logoUrl||(slug==='kingsley'||isHostScoped?'/kingsley-logo.jpg':'');return (
+        <span className={'sf-brand-badge'+(headerLogo?' has-logo':'')} aria-hidden="true">
+         {headerLogo?<img src={headerLogo} alt="" referrerPolicy="no-referrer"/>:<Star size={12} fill="#ffffff" strokeWidth={2}/>}
+        </span>
+       );})()}
       </a>
      </div>
      {!compact&&(

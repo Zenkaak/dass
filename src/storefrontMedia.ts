@@ -32,6 +32,8 @@ export type LiveProduct = {
   ratingCount?: number;
   catalogRating?: number | null;
   catalogRatingCount?: number | null;
+  brand?: string;
+  seoKeywords?: string;
 };
 
 export function fallbackProductImage(label: string) {

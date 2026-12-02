@@ -480,6 +480,21 @@ export async function handleSeoShopLogo(req: any, res: any): Promise<void> {
     return;
   }
 
+  if (ctx?.isKingsley || dataUrl === '/kingsley-logo.jpg' || host.replace(/^www\./, '') === 'blackhole.co.ke') {
+    for (const candidate of [
+      path.resolve(process.cwd(), 'public/kingsley-logo.jpg'),
+      path.resolve(process.cwd(), 'dist/kingsley-logo.jpg'),
+    ]) {
+      if (existsSync(candidate)) {
+        const buf = await fs.readFile(candidate);
+        res.setHeader('Content-Type', 'image/jpeg');
+        res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
+        res.status(200).send(buf);
+        return;
+      }
+    }
+  }
+
   if (/^https?:\/\//i.test(dataUrl)) {
     res.redirect(302, dataUrl);
     return;
@@ -529,7 +544,10 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
   const homeUrl = `${origin}${basePath || '/'}`;
   const logoUrl = /^https?:\/\//i.test(ctx.logoUrl)
     ? ctx.logoUrl
-    : `${origin}/shop-logo.jpg${isCustom || Boolean(tenantSub) ? '' : `?slug=${encodeURIComponent(ctx.slug)}`}`;
+    : ctx.isKingsley
+      ? `${origin}/kingsley-logo.jpg`
+      : `${origin}/shop-logo.jpg${isCustom || Boolean(tenantSub) ? '' : `?slug=${encodeURIComponent(ctx.slug)}`}`;
+  const appleTouchIconUrl = ctx.isKingsley ? `${origin}/kingsley-icon-512.png` : logoUrl;
 
   let pageTitle = `${ctx.name} | Online Shopping for Electronics, Fashion, Phones & Home`;
   let pageDescription = ctx.isKingsley
@@ -539,6 +557,9 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
           `Shop online at ${ctx.name} on ${displayHost}. Discover quality products at great prices with fast delivery across Kenya.`,
         158,
       );
+  let pageKeywords = ctx.isKingsley
+    ? 'KINGSLEY COLLECTION, blackhole.co.ke, online shopping Kenya, electronics Kenya, smartphones Nairobi, laptops Kenya, fashion Kenya, home appliances, beauty Kenya'
+    : `${ctx.name}, ${displayHost}, online shopping Kenya`;
   let canonicalUrl = homeUrl;
   let ogType = 'website';
   let ogImage = logoUrl;
@@ -550,9 +571,20 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
       '@type': 'Organization',
       '@id': `${homeUrl}#organization`,
       name: ctx.name,
-      alternateName: ctx.isKingsley ? ['Kingsley Collection', displayHost] : [displayHost],
+      alternateName: ctx.isKingsley ? ['Kingsley Collection', 'Kingsley Store Kenya', displayHost] : [displayHost],
       url: homeUrl,
       logo: { '@type': 'ImageObject', url: logoUrl },
+      ...(ctx.contactPhone || ctx.contactEmail
+        ? {
+            contactPoint: {
+              '@type': 'ContactPoint',
+              ...(ctx.contactPhone ? { telephone: ctx.contactPhone } : {}),
+              ...(ctx.contactEmail ? { email: ctx.contactEmail } : {}),
+              contactType: 'customer service',
+              areaServed: 'KE',
+            },
+          }
+        : {}),
     },
     {
       '@type': 'WebSite',
@@ -579,6 +611,10 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
         SELECT p.id, p.name, p.description, p.price_minor, p.currency, p.stock_quantity, p.sku,
                p.images, COALESCE(NULLIF(p.metadata->>'category',''), 'Shop products') AS category,
                COALESCE(NULLIF(p.metadata->>'parent_category',''), '') AS parent_category,
+               COALESCE(p.metadata->>'brand', p.metadata->'specifications'->>'brand', '') AS brand,
+               COALESCE(p.metadata->>'seo_keywords', '') AS seo_keywords,
+               COALESCE(NULLIF(p.metadata->'specifications'->>'rating','')::numeric, NULLIF(p.metadata->>'rating','')::numeric, NULLIF(p.metadata->>'market_rating','')::numeric, 0) AS catalog_rating,
+               COALESCE(NULLIF(p.metadata->'specifications'->>'review_count','')::int, NULLIF(p.metadata->>'review_count','')::int, 0) AS catalog_review_count,
                p.metadata->>'condition' AS condition
         FROM public.products p
         WHERE p.tenant_id = ${ctx.id}
@@ -588,6 +624,13 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
       `;
       const prod = prodRows[0];
       if (prod) {
+        const reviews = await sql`
+          SELECT customer_name, rating, review_body, created_at
+          FROM public.product_reviews
+          WHERE tenant_id = ${ctx.id} AND product_id = ${prod.id} AND status = 'published'
+          ORDER BY created_at DESC
+          LIMIT 8
+        `;
         const shortName = truncateAtWord(String(prod.name || ''), 62);
         const price = Number(prod.price_minor || 0) / 100;
         const currency = String(prod.currency || 'KES');
@@ -602,12 +645,33 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
             : `Buy ${shortName} online for ${priceStr} at ${ctx.name} (${displayHost}). Fast delivery across Kenya.`,
           158,
         );
+        if (String(prod.seo_keywords || '').trim()) {
+          pageKeywords = String(prod.seo_keywords).trim();
+        } else {
+          pageKeywords = `${shortName}, ${prod.category}, ${ctx.name}, buy online Kenya, ${displayHost}`;
+        }
         const imgs = (Array.isArray(prod.images) ? prod.images : [])
           .map((i: any) => optimizeSeoImageUrl(typeof i === 'string' ? i : String(i?.url || i?.src || '')))
           .filter((u: string) => /^https?:\/\//i.test(u));
         ogImage = imgs[0] || logoUrl;
         ogType = 'product';
-        fallbackBodyHtml = `<main id="seo-fallback"><header><strong>${escapeHtmlAttr(ctx.name)}</strong></header><article><h1>${escapeHtmlAttr(String(prod.name || ''))}</h1><p>${escapeHtmlAttr(priceStr)}</p><p>${escapeHtmlAttr(cleanPlainText(String(prod.description || '')).slice(0, 600))}</p></article></main>`;
+        const brandName = String(prod.brand || '').trim();
+        const publishedCount = reviews.length;
+        const publishedAvg = publishedCount > 0
+          ? reviews.reduce((acc: number, r: any) => acc + Number(r.rating || 0), 0) / publishedCount
+          : 0;
+        const aggRating = publishedCount > 0 ? publishedAvg : Number(prod.catalog_rating || 0);
+        const aggCount = publishedCount > 0 ? publishedCount : Number(prod.catalog_review_count || 0);
+
+        const reviewHtml = reviews.length
+          ? `<section><h2>Customer Reviews</h2><ul>${reviews
+              .map(
+                (r: any) =>
+                  `<li><strong>${escapeHtmlAttr(String(r.customer_name || 'Verified buyer'))}</strong> (${Number(r.rating || 5)}/5): ${escapeHtmlAttr(String(r.review_body || ''))}</li>`,
+              )
+              .join('')}</ul></section>`
+          : '';
+        fallbackBodyHtml = `<main id="seo-fallback"><header><strong>${escapeHtmlAttr(ctx.name)}</strong></header><article><h1>${escapeHtmlAttr(String(prod.name || ''))}</h1><p>${escapeHtmlAttr(priceStr)}</p><p>${escapeHtmlAttr(cleanPlainText(String(prod.description || '')).slice(0, 600))}</p>${reviewHtml}</article></main>`;
 
         graph.push(
           {
@@ -632,7 +696,11 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
             url: canonicalUrl,
             sku: String(prod.sku || prod.id),
             category: String(prod.category || 'Shop products'),
-            description: truncateAtWord(cleanPlainText(String(prod.description || prod.name || '')), 320),
+            keywords: pageKeywords,
+            ...(brandName && !/^generic$/i.test(brandName)
+              ? { brand: { '@type': 'Brand', name: brandName } }
+              : { brand: { '@type': 'Brand', name: ctx.name } }),
+            description: truncateAtWord(cleanPlainText(String(prod.description || prod.name || '')), 360),
             image: imgs.length ? imgs : [logoUrl],
             offers: {
               '@type': 'Offer',
@@ -645,7 +713,44 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
                   : 'https://schema.org/InStock',
               itemCondition: 'https://schema.org/NewCondition',
               seller: { '@type': 'Organization', name: ctx.name, url: homeUrl },
+              shippingDetails: {
+                '@type': 'OfferShippingDetails',
+                shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'KE' },
+              },
+              hasMerchantReturnPolicy: {
+                '@type': 'MerchantReturnPolicy',
+                applicableCountry: 'KE',
+                returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+                merchantReturnDays: 7,
+              },
             },
+            ...(aggRating > 0 && aggCount > 0
+              ? {
+                  aggregateRating: {
+                    '@type': 'AggregateRating',
+                    ratingValue: aggRating.toFixed(1),
+                    reviewCount: aggCount,
+                    bestRating: '5',
+                    worstRating: '1',
+                  },
+                }
+              : {}),
+            ...(reviews.length > 0
+              ? {
+                  review: reviews.map((r: any) => ({
+                    '@type': 'Review',
+                    author: { '@type': 'Person', name: String(r.customer_name || 'Verified buyer') },
+                    datePublished: new Date(r.created_at).toISOString().slice(0, 10),
+                    reviewBody: String(r.review_body || ''),
+                    reviewRating: {
+                      '@type': 'Rating',
+                      ratingValue: String(Number(r.rating || 5)),
+                      bestRating: '5',
+                      worstRating: '1',
+                    },
+                  })),
+                }
+              : {}),
           },
         );
       }
@@ -663,6 +768,7 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
       canonicalUrl = catPath ? `${origin}${basePath}/${catPath}` : homeUrl;
       pageTitle = `${catName} - Best Price Online in Kenya | ${ctx.name}`;
       pageDescription = `Shop ${catName} online at ${ctx.name} (${displayHost}). Browse quality products at great prices with fast delivery in Kenya.`;
+      pageKeywords = `${catName}, ${catName} Kenya, buy ${catName} online, ${ctx.name}, ${displayHost}`;
       graph.push({
         '@type': 'CollectionPage',
         '@id': `${canonicalUrl}#collection`,
@@ -686,6 +792,7 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
       url: homeUrl,
       name: pageTitle,
       description: pageDescription,
+      keywords: pageKeywords,
       isPartOf: { '@id': `${homeUrl}#website` },
       inLanguage: 'en-KE',
     });
@@ -694,10 +801,12 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
   let html = rawHtml;
   const safeTitle = escapeHtmlAttr(pageTitle);
   const safeDesc = escapeHtmlAttr(pageDescription);
+  const safeKeywords = escapeHtmlAttr(pageKeywords);
   const safeCanonical = escapeHtmlAttr(canonicalUrl);
   const safeBrand = escapeHtmlAttr(ctx.name);
   const safeImage = escapeHtmlAttr(ogImage);
   const safeLogo = escapeHtmlAttr(logoUrl);
+  const safeAppleTouch = escapeHtmlAttr(appleTouchIconUrl);
   const safeRobots = escapeHtmlAttr(robotsContent);
 
   html = html.replace(/<title>[^<]*<\/title>/i, `<title>${safeTitle}</title>`);
@@ -705,6 +814,14 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
     /<meta\s+name=["']description["']\s+content=["'][^"']*["']\s*\/?>/i,
     `<meta name="description" content="${safeDesc}" />`,
   );
+  if (/<meta\s+name=["']keywords["']/i.test(html)) {
+    html = html.replace(
+      /<meta\s+name=["']keywords["']\s+content=["'][^"']*["']\s*\/?>/i,
+      `<meta name="keywords" content="${safeKeywords}" />`,
+    );
+  } else {
+    html = html.replace(/<\/head>/i, `  <meta name="keywords" content="${safeKeywords}" />\n  </head>`);
+  }
   html = html.replace(
     /<meta\s+name=["']robots["']\s+content=["'][^"']*["']\s*\/?>/i,
     `<meta name="robots" content="${safeRobots}" />`,
@@ -723,11 +840,11 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
   );
   html = html.replace(
     /<link\s+rel=["']icon["'][^>]*>/i,
-    `<link rel="icon" href="${safeLogo}" />`,
+    `<link rel="icon" type="image/jpeg" href="${safeLogo}" />`,
   );
   html = html.replace(
     /<link\s+rel=["']apple-touch-icon["'][^>]*>/i,
-    `<link rel="apple-touch-icon" href="${safeLogo}" />`,
+    `<link rel="apple-touch-icon" href="${safeAppleTouch}" />`,
   );
   html = html.replace(
     /<meta\s+property=["']og:type["']\s+content=["'][^"']*["']\s*\/?>/i,

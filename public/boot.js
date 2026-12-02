@@ -98,6 +98,13 @@
           if (appleTitle) appleTitle.setAttribute('content', appName);
           if (applicationName) applicationName.setAttribute('content', appName);
           if (ogSiteName) ogSiteName.setAttribute('content', appName);
+          var isKingsleyHost = host === 'blackhole.co.ke' || host === 'www.blackhole.co.ke' || /kingsley/i.test(appName);
+          if (isKingsleyHost) {
+            var iconEl = document.querySelector('link[rel="icon"]');
+            var appleEl = document.querySelector('link[rel="apple-touch-icon"]');
+            if (iconEl) iconEl.setAttribute('href', '/kingsley-logo.jpg');
+            if (appleEl) appleEl.setAttribute('href', '/kingsley-icon-512.png');
+          }
           if (!window.__dasmarketSeoActive) {
             document.title = appName + ' | Online Shopping for Electronics, Fashion, Phones & Home';
           }

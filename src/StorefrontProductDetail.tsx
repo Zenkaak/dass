@@ -45,6 +45,12 @@ export function StorefrontProductDetail({
 }) {
   const [imageIndex, setImageIndex] = useState(0);
   const [summary, setSummary] = useState({ average: 0, count: 0 });
+  const [reviews, setReviews] = useState<Array<{ id: string; rating: number; body: string; customerName: string; createdAt: string }>>([]);
+  const [reviewFormOpen, setReviewFormOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewBody, setReviewBody] = useState('');
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewStatus, setReviewStatus] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
@@ -94,6 +100,8 @@ export function StorefrontProductDetail({
   useEffect(() => {
     let live = true;
     setImageIndex(0);
+    setReviewStatus(null);
+    setReviewFormOpen(false);
     fetch(
       '/api/buyer?action=product-reviews&slug=' +
         encodeURIComponent(slug) +
@@ -106,6 +114,7 @@ export function StorefrontProductDetail({
         if (!r.ok) throw Error(d.error);
         if (live) {
           setSummary(d.summary || { average: 0, count: 0 });
+          setReviews(Array.isArray(d.reviews) ? d.reviews : []);
         }
       })
       .catch(() => {});
@@ -114,6 +123,42 @@ export function StorefrontProductDetail({
       live = false;
     };
   }, [slug, product.id]);
+
+  async function handleReviewSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reviewBody.trim() || reviewSubmitting) return;
+    setReviewSubmitting(true);
+    setReviewStatus(null);
+    try {
+      const response = await fetch('/api/buyer?action=product-reviews', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug,
+          productId: product.id,
+          rating: reviewRating,
+          body: reviewBody.trim(),
+        }),
+      });
+      const data = await readJsonSafe(response);
+      if (!response.ok) {
+        throw new Error(data.error || 'Only verified buyers with a completed order can review this product.');
+      }
+      setSummary(data.summary || { average: reviewRating, count: reviews.length + 1 });
+      setReviews(Array.isArray(data.reviews) ? data.reviews : reviews);
+      setReviewBody('');
+      setReviewFormOpen(false);
+      setReviewStatus({ kind: 'success', text: 'Thank you — your verified customer review is live.' });
+    } catch (err: any) {
+      setReviewStatus({
+        kind: 'error',
+        text: err?.message || 'Sign in with a verified order to submit a review.',
+      });
+    } finally {
+      setReviewSubmitting(false);
+    }
+  }
 
   function handleAddToCart() {
     onAdd(quantity);
@@ -338,7 +383,7 @@ export function StorefrontProductDetail({
 
               <div className="sf-pdp-assurance">
                 <ShieldCheck size={16} />
-                <span>Secure order record · Seller-managed fulfilment · DASNET buyer support</span>
+                <span>Secure order record · {shopName || 'Seller'}-managed fulfilment · Verified buyer support</span>
               </div>
             </section>
 
@@ -444,13 +489,138 @@ export function StorefrontProductDetail({
               </p>
             </section>
 
+            <section className="sf-pdp-block" id="customer-reviews">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+                <div>
+                  <h2 style={{ margin: 0 }}>Customer Reviews</h2>
+                  <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+                    {summary.count > 0
+                      ? `${summary.average.toFixed(1)} out of 5 · ${summary.count} verified buyer ${summary.count === 1 ? 'review' : 'reviews'}`
+                      : product.catalogRating
+                        ? `${Number(product.catalogRating).toFixed(1)} out of 5 catalogue rating`
+                        : 'Verified buyers can share product feedback after delivery.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="sf-btn sf-btn-secondary"
+                  style={{ padding: '7px 12px', fontSize: 13 }}
+                  onClick={() => setReviewFormOpen((v) => !v)}
+                >
+                  {reviewFormOpen ? 'Cancel' : 'Write a review'}
+                </button>
+              </div>
+
+              {reviewStatus && (
+                <div
+                  className={`sf-alert ${reviewStatus.kind === 'success' ? 'success' : 'error'}`}
+                  role="status"
+                  style={{ marginBottom: 12 }}
+                >
+                  {reviewStatus.text}
+                </div>
+              )}
+
+              {reviewFormOpen && (
+                <form
+                  onSubmit={handleReviewSubmit}
+                  style={{
+                    display: 'grid',
+                    gap: 10,
+                    padding: 12,
+                    marginBottom: 12,
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 10,
+                    background: '#f8fafc',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>Your rating:</span>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        aria-label={`${star} star${star === 1 ? '' : 's'}`}
+                        onClick={() => setReviewRating(star)}
+                        style={{
+                          border: 0,
+                          background: 'transparent',
+                          cursor: 'pointer',
+                          fontSize: 18,
+                          color: star <= reviewRating ? '#f59e0b' : '#cbd5e1',
+                          padding: 2,
+                        }}
+                      >
+                        ★
+                      </button>
+                    ))}
+                  </div>
+                  <textarea
+                    value={reviewBody}
+                    onChange={(e) => setReviewBody(e.target.value)}
+                    rows={3}
+                    maxLength={800}
+                    required
+                    placeholder="Share how the product arrived, quality, fit or performance…"
+                    style={{
+                      width: '100%',
+                      padding: 10,
+                      borderRadius: 8,
+                      border: '1px solid #cbd5e1',
+                      font: 'inherit',
+                      fontSize: 14,
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="sf-btn sf-btn-primary"
+                    disabled={reviewSubmitting || !reviewBody.trim()}
+                    style={{ justifySelf: 'start', padding: '8px 14px', fontSize: 13 }}
+                  >
+                    {reviewSubmitting ? 'Submitting…' : 'Post review'}
+                  </button>
+                </form>
+              )}
+
+              {reviews.length > 0 ? (
+                <div style={{ display: 'grid', gap: 10 }}>
+                  {reviews.map((rev) => (
+                    <article
+                      key={rev.id}
+                      style={{
+                        padding: '10px 12px',
+                        border: '1px solid #eceff1',
+                        borderRadius: 10,
+                        background: '#ffffff',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                        <Stars value={Number(rev.rating || 5)} />
+                        <small style={{ color: '#64748b', fontSize: 12 }}>
+                          {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString('en-KE') : ''}
+                        </small>
+                      </div>
+                      <p style={{ margin: '0 0 4px', fontSize: 14, color: '#1e293b', lineHeight: 1.45 }}>{rev.body}</p>
+                      <small style={{ color: '#475569', fontWeight: 500 }}>
+                        {rev.customerName || 'Verified buyer'} · Verified purchase
+                      </small>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
+                  No verified customer reviews yet for this item.
+                </p>
+              )}
+            </section>
+
             <div className="sf-pdp-seller-row">
               <span className="sf-assurance-icon">
                 <Store size={19} />
               </span>
               <div>
                 <strong>{shopName || 'This shop'}</strong>
-                <small>Verified seller on DASNET · Contact the shop for product questions</small>
+                <small>Verified storefront · Contact {shopName || 'the shop'} for product questions</small>
               </div>
             </div>
           </div>
