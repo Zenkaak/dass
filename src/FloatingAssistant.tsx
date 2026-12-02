@@ -97,6 +97,8 @@ export function FloatingAssistant() {
 
   // Retry briefly because the storefront owns this listener and may mount after Jack.
   function requestLiveCartSnapshot(): Promise<any[]> {
+    const sharedSnapshot = (window as any).__dasmarketLiveCart;
+    if (sharedSnapshot && Array.isArray(sharedSnapshot.items)) return Promise.resolve(sharedSnapshot.items);
     return new Promise(resolve => {
       let settled = false;
       let attempts = 0;
@@ -186,11 +188,14 @@ export function FloatingAssistant() {
   useEffect(() => {
     if (!open || !isJack) return;
     let active = true;
-    requestLiveCartSnapshot().then(items => {
+    const applySnapshot = (items:any[]) => {
       if (!active) return;
       setCartProductIds(items.map(item => String(item.id)));
       setCartItemCount(items.reduce((sum,item) => sum + Math.max(0,Number(item.quantity)||0),0));
-    });
+    };
+    const sharedSnapshot = (window as any).__dasmarketLiveCart;
+    if (sharedSnapshot && Array.isArray(sharedSnapshot.items)) applySnapshot(sharedSnapshot.items);
+    requestLiveCartSnapshot().then(applySnapshot);
     return () => { active = false; };
   }, [open, isJack]);
 
