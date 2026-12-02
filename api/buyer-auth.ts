@@ -23,8 +23,8 @@ async function issue(sql:any,email:string,purpose:'signup'|'password_reset'|'log
  const count=await sql`SELECT count(*)::int n FROM public.auth_otp_challenges WHERE phone=${email} AND purpose=${purpose} AND created_at>now()-interval '1 hour'`;if(Number(count[0]?.n||0)>=5)return false;
  const code=String(crypto.randomInt(0,1000000)).padStart(6,'0'),salt=crypto.randomBytes(16).toString('hex'),codeHash=hash(`${email}:${purpose}:${salt}:${code}`);
  const row=await sql`INSERT INTO public.auth_otp_challenges(phone,purpose,code_hash,code_salt,request_ip_hash,expires_at) VALUES(${email},${purpose},${codeHash},${salt},${hash(ip).slice(0,32)},now()+interval '10 minutes') RETURNING id`;
- const mail=brandedEmail(shop,purpose==='signup'?'Your verification code':'Your password reset code',`Your one-time code is ${code}. It expires in 10 minutes. Never share this code. If you did not request it, ignore this email.`);
- try{await sendTenantTransactionalEmail(sql,tenantId,{to:email,subject:(purpose==='signup'?'Verification code':'Password reset code')+' — '+shop,...mail,idempotencyKey:'buyer-otp-'+row[0].id});}
+ const mail=brandedEmail(shop,purpose==='signup'?'Your verification code':purpose==='login'?'Your sign-in verification code':'Your password reset code',`Your one-time code is ${code}. It expires in 10 minutes. Never share this code. If you did not request it, ignore this email.`);
+ try{await sendTenantTransactionalEmail(sql,tenantId,{to:email,subject:(purpose==='signup'?'Verification code':purpose==='login'?'Sign-in verification code':'Password reset code')+' — '+shop,...mail,idempotencyKey:'buyer-otp-'+row[0].id});}
  catch(error){await sql`UPDATE public.auth_otp_challenges SET consumed_at=now() WHERE id=${row[0].id}`;console.error('Buyer OTP email delivery failed',String((error as any)?.message||error).slice(0,160));throw Error('EMAIL_FAILED');}
  return true;
 }
