@@ -82,6 +82,32 @@ export function FloatingAssistant() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authNotice, setAuthNotice] = useState('');
   const [authError, setAuthError] = useState('');
+
+  // Retry briefly because the storefront owns this listener and may mount after Jack.
+  function requestLiveCartSnapshot(): Promise<any[]> {
+    return new Promise(resolve => {
+      let settled = false;
+      let attempts = 0;
+      let retryTimer: number | undefined;
+      const finish = (items: any[]) => {
+        if (settled) return;
+        settled = true;
+        if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+        resolve(Array.isArray(items) ? items : []);
+      };
+      const request = () => {
+        if (settled) return;
+        attempts += 1;
+        window.dispatchEvent(new CustomEvent('dasmarket:assistant-cart-query', { detail: { callback: finish } }));
+        if (attempts >= 6) {
+          retryTimer = window.setTimeout(() => finish([]), 150);
+        } else {
+          retryTimer = window.setTimeout(request, 120);
+        }
+      };
+      request();
+    });
+  }
   async function authCall(action:string, payload:Record<string,string>={}) {
     const response = await fetch('/api/buyer-auth?action='+encodeURIComponent(action), {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug:shopSlug,...payload})});
     const data=await response.json().catch(()=>({}));
@@ -147,16 +173,13 @@ export function FloatingAssistant() {
   }, []);
   useEffect(() => {
     if (!open || !isJack) return;
-    let settled = false;
-    const finish = (items:any[]) => {
-      if (settled) return;
-      settled = true;
+    let active = true;
+    requestLiveCartSnapshot().then(items => {
+      if (!active) return;
       setCartProductIds(items.map(item => String(item.id)));
       setCartItemCount(items.reduce((sum,item) => sum + Math.max(0,Number(item.quantity)||0),0));
-    };
-    window.dispatchEvent(new CustomEvent('dasmarket:assistant-cart-query', { detail: { callback: finish } }));
-    const timeout = window.setTimeout(() => finish([]), 500);
-    return () => { settled = true; window.clearTimeout(timeout); };
+    });
+    return () => { active = false; };
   }, [open, isJack]);
 
   useEffect(() => {
@@ -243,12 +266,7 @@ export function FloatingAssistant() {
     try {
       let cartSnapshot:any[] = [];
       if (isJack && /\b(?:my\s+)?cart\b|\b(?:what|items?)\s+(?:is|are)\s+in\s+(?:my\s+)?cart\b/i.test(content)) {
-        const cartItems = await new Promise<any[]>(resolve => {
-          let settled = false;
-          const finish = (value:any[]) => { if (!settled) { settled = true; resolve(value); } };
-          window.dispatchEvent(new CustomEvent('dasmarket:assistant-cart-query', { detail: { callback: finish } }));
-          window.setTimeout(() => finish([]), 500);
-        });
+        const cartItems = await requestLiveCartSnapshot();
         // The AI API expects a product-ID keyed object, not the array returned by the storefront event.
         cartSnapshot = Object.fromEntries(cartItems
           .filter(item => item && typeof item.id === 'string' && Number(item.quantity) > 0)
