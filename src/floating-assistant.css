@@ -130,3 +130,27 @@
  .das-ai-root[data-assistant="jack"] .das-ai-prompts.is-welcome{padding:0 14px 12px}
  .das-ai-root[data-assistant="jack"] .das-ai-prompts.is-welcome button{font-size:10.5px}
 }
+
+
+/* Jack launch state: keep the welcome content near the top and tighten the first impression. */
+.das-ai-root[data-assistant="jack"]{font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.das-ai-root[data-assistant="jack"] .das-ai-panel{font-family:inherit}
+.das-ai-root[data-assistant="jack"] .das-ai-panel button,
+.das-ai-root[data-assistant="jack"] .das-ai-panel input,
+.das-ai-root[data-assistant="jack"] .das-ai-panel select{font-family:inherit}
+.das-ai-root[data-assistant="jack"] .das-ai-messages.is-welcome{justify-content:flex-start;align-items:stretch;padding:18px 16px 10px;gap:8px}
+.das-ai-root[data-assistant="jack"] .das-ai-messages.is-welcome .das-ai-message{gap:7px}
+.das-ai-root[data-assistant="jack"] .das-ai-messages.is-welcome .das-ai-mini-avatar{width:42px;height:42px;flex-basis:42px}
+.das-ai-root[data-assistant="jack"] .das-ai-messages.is-welcome .das-ai-bubble{padding:2px 10px 0;font-size:14px;line-height:1.5}
+.das-ai-root[data-assistant="jack"] .das-ai-welcome-note{margin:0 auto;max-width:290px;font-size:11.5px;line-height:1.45}
+.das-ai-root[data-assistant="jack"] .das-ai-prompts.is-welcome{justify-content:flex-start;align-content:flex-start;gap:7px;padding:4px 14px 10px;background:#f4f7fb}
+.das-ai-root[data-assistant="jack"] .das-ai-prompts.is-welcome button{font-family:inherit;font-size:10.5px;line-height:1.3;padding:7px 9px;border-radius:10px}
+.das-ai-root[data-assistant="jack"] .das-ai-compose{padding:10px 12px}
+.das-ai-root[data-assistant="jack"] .das-ai-compose input{font-family:inherit;font-size:14px}
+.das-ai-root[data-assistant="jack"] .das-ai-heading strong{font-family:inherit;font-size:16px;font-weight:700;letter-spacing:-.02em}
+.das-ai-root[data-assistant="jack"] .das-ai-bubble{font-family:inherit}
+@media(max-width:640px){
+ .das-ai-root[data-assistant="jack"] .das-ai-messages.is-welcome{padding:14px 14px 8px;gap:7px}
+ .das-ai-root[data-assistant="jack"] .das-ai-prompts.is-welcome{padding:2px 12px 9px;gap:6px}
+ .das-ai-root[data-assistant="jack"] .das-ai-prompts.is-welcome button{font-size:10px;padding:7px 8px}
+}
