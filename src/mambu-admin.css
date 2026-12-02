@@ -2516,3 +2516,35 @@
     animation: none !important;
   }
 }
+
+@media (min-width: 641px) {
+  html.das-ai-split-active .mambu-plan-editor,
+  html.das-ai-split-active .mambu-drawer-backdrop {
+    right: var(--das-ai-split-width, 420px);
+  }
+}
+
+@media (min-width: 641px) and (max-width: 1200px) {
+  html.das-ai-split-active .mambu-shell {
+    grid-template-columns: 1fr;
+  }
+
+  html.das-ai-split-active .mambu-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 268px;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    z-index: 80;
+  }
+
+  html.das-ai-split-active .mambu-sidebar.mobile-open {
+    transform: translateX(0);
+  }
+
+  html.das-ai-split-active .mambu-mobile-menu {
+    display: inline-grid;
+  }
+}

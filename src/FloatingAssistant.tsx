@@ -66,6 +66,7 @@ export function FloatingAssistant() {
   const [jackAvatarFailed, setJackAvatarFailed] = useState(false);
   const [bottomOffset, setBottomOffset] = useState<number | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [isWideViewport, setIsWideViewport] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 641 : true));
   const initialShopSlug = useMemo(() => {
     const host = window.location.hostname.toLowerCase();
     if (host.endsWith('.dasmarket.co.ke') && !['www','app','mambu'].includes(host.split('.')[0])) return host.split('.')[0];
@@ -286,28 +287,47 @@ export function FloatingAssistant() {
   }, [open, messages, sending]);
 
   useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (authOpen) setAuthOpen(false);
-      else setOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    const shouldLockScroll = fullscreen || window.innerWidth <= 640;
+    const mq = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 641px)')
+      : null;
+    const syncViewport = () => setIsWideViewport(mq ? mq.matches : window.innerWidth >= 641);
+    syncViewport();
+    if (!mq) {
+      window.addEventListener('resize', syncViewport, { passive: true });
+      return () => window.removeEventListener('resize', syncViewport);
+    }
+    mq.addEventListener('change', syncViewport);
+    return () => mq.removeEventListener('change', syncViewport);
+  }, []);
+
+  useEffect(() => {
+    const splitActive = open && isWideViewport && !fullscreen;
+    const lockScroll = open && (!isWideViewport || fullscreen);
+    document.documentElement.classList.toggle('das-ai-split-active', splitActive);
+    const raf = window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
     const prevHtmlOverflow = document.documentElement.style.overflow;
     const prevBodyOverflow = document.body.style.overflow;
-    if (shouldLockScroll) {
+    if (lockScroll) {
       document.documentElement.style.overflow = 'hidden';
       document.body.style.overflow = 'hidden';
     }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!open || event.key !== 'Escape') return;
+      if (authOpen) setAuthOpen(false);
+      else setOpen(false);
+    };
+    if (open) window.addEventListener('keydown', onKeyDown);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      if (shouldLockScroll) {
+      window.cancelAnimationFrame(raf);
+      document.documentElement.classList.remove('das-ai-split-active');
+      if (open) window.removeEventListener('keydown', onKeyDown);
+      if (lockScroll) {
         document.documentElement.style.overflow = prevHtmlOverflow;
         document.body.style.overflow = prevBodyOverflow;
       }
+      window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
     };
-  }, [open, fullscreen, authOpen]);
+  }, [open, fullscreen, isWideViewport, authOpen]);
 
   useEffect(() => {
     let rafId = 0;
@@ -498,13 +518,18 @@ export function FloatingAssistant() {
     >
       {open && (
         <>
-          <div className="das-ai-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
-          <section className={'das-ai-panel' + (fullscreen ? ' is-fullscreen' : '')} aria-label={name + ' chat'} role="dialog" aria-modal="true">
+          {fullscreen && isWideViewport && <div className="das-ai-backdrop" aria-hidden="true" onClick={() => setFullscreen(false)} />}
+          <section
+            className={'das-ai-panel' + (fullscreen ? ' is-fullscreen' : isWideViewport ? ' is-split' : '')}
+            aria-label={name + ' chat'}
+            role="dialog"
+            aria-modal={fullscreen || !isWideViewport ? 'true' : 'false'}
+          >
             <header className="das-ai-header">
               <div className="das-ai-avatar" aria-hidden="true"><span>{renderAvatarVisual(19)}</span></div>
               <div className="das-ai-heading"><strong>{name}</strong><small>{isJack ? 'Shopping assistant' : 'DASMARKET support'} · Usually replies instantly</small></div>
               {showCartButton && <button className="das-ai-cartbtn" type="button" title="Open shopping cart" aria-label={cartItemCount + " items in cart. Open cart"} onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("dasmarket:assistant-checkout")); }}><ShoppingCart size={18}/><span>{cartItemCount}</span></button>}
-              <button className="das-ai-iconbtn das-ai-expand-btn" type="button" title={fullscreen ? 'Exit full screen' : 'Expand full screen'} aria-label={fullscreen ? 'Exit full screen' : 'Expand full screen'} onClick={() => setFullscreen(value => !value)}>{fullscreen ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
+              <button className="das-ai-iconbtn das-ai-expand-btn" type="button" title={fullscreen ? 'Split screen' : 'Expand full screen'} aria-label={fullscreen ? 'Switch to split screen' : 'Expand full screen'} onClick={() => setFullscreen(value => !value)}>{fullscreen ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
               <button className="das-ai-iconbtn" type="button" title="Start a new chat" aria-label="Start a new chat" onClick={resetChat}><RotateCcw size={17}/></button>
               <button className="das-ai-iconbtn" type="button" title="Close chat" aria-label="Close chat" onClick={() => setOpen(false)}><X size={19}/></button>
             </header>
