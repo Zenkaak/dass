@@ -24,8 +24,7 @@ function storageUrl(key:string,method:'PUT'|'GET'){
  const params:any={'X-Amz-Algorithm':'AWS4-HMAC-SHA256','X-Amz-Credential':cfg.access+'/'+scope,'X-Amz-Date':amz,'X-Amz-Expires':method==='GET'?'3600':'300','X-Amz-SignedHeaders':'host'};
  const canonicalQuery=Object.keys(params).sort().map(k=>awsEncode(k)+'='+awsEncode(params[k])).join('&');
  const canonical=[method,path,canonicalQuery,'host:'+cfg.host,'host','UNSIGNED-PAYLOAD'].join('\n');
- const toSign=['AWS4-HMAC-SHA256',amz,scope,crypto.createHash('sha256').update(canonical).digest('hex')].join('
-');
+ const toSign=['AWS4-HMAC-SHA256',amz,scope,crypto.createHash('sha256').update(canonical).digest('hex')].join('\\n');
  const kDate=hmac('AWS4'+cfg.secret,day),kRegion=hmac(kDate,cfg.region),kService=hmac(kRegion,'s3'),kSigning=hmac(kService,'aws4_request'),signature=hmac(kSigning,toSign,'hex');
  return cfg.endpointClean+path+'?'+canonicalQuery+'&X-Amz-Signature='+signature;
 }
