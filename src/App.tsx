@@ -296,7 +296,8 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
   window.addEventListener('dasmarket:assistant-signup',openAssistantSignUp);
   window.addEventListener('dasmarket:assistant-share-cart',createAssistantCartShare);
   return()=>{
-   window.removeEventListener('dasmarket:buyer-authenticated',onAssistantBuyerAuthenticated);\n   window.removeEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
+   window.removeEventListener('dasmarket:buyer-authenticated',onAssistantBuyerAuthenticated);
+   window.removeEventListener('dasmarket:assistant-checkout',openAssistantCheckout);
    window.removeEventListener('dasmarket:assistant-signin',openAssistantSignIn);
    window.removeEventListener('dasmarket:assistant-signup',openAssistantSignUp);
    window.removeEventListener('dasmarket:assistant-share-cart',createAssistantCartShare);
