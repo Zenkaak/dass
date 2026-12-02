@@ -64,7 +64,7 @@ export function FloatingAssistant() {
   const [shopContact, setShopContact] = useState<AssistantContact | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login'|'signup'|'reset'>('login');
-  const [authStep, setAuthStep] = useState<'details'|'verify'>('details');
+  const [authStep, setAuthStep] = useState<'details'|'password'|'verify'>('details');
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPhone, setAuthPhone] = useState('');
@@ -84,6 +84,8 @@ export function FloatingAssistant() {
     setAuthBusy(true);setAuthError('');setAuthNotice('');
     try {
       if(authMode==='login' && authStep==='details') {
+        setAuthStep('password');
+      } else if(authMode==='login' && authStep==='password') {
         const data=await authCall('begin-login',{email:authEmail,password:authPassword});
         setAuthStep('verify');setAuthPassword('');
         setAuthNotice(data.message||'A sign-in code has been sent to your email.');
@@ -186,6 +188,12 @@ export function FloatingAssistant() {
     setMessages(next);
     setDraft('');
     setError('');
+    if (isJack && /^(?:please\s+)?(?:sign\s*in|log\s*in|login|sign\s*up|create\s+(?:an?\s+)?account|register|forgot\s+(?:my\s+)?password|reset\s+(?:my\s+)?password)[.! ]*$/i.test(content)) {
+      const mode = /sign\s*up|create|register/i.test(content) ? 'signup' : /forgot|reset/i.test(content) ? 'reset' : 'login';
+      openAuth(mode as 'login'|'signup'|'reset');
+      setMessages(current=>[...current,{role:'assistant',content:mode==='login'?'Of course. What email address did you register with?':mode==='signup'?'Absolutely. Let’s create your buyer account securely. Please enter your details.':'I can help you reset your password. Enter your registered email address.'}]);
+      return;
+    }
     setSending(true);
     busyRef.current = true;
     try {
@@ -333,18 +341,18 @@ export function FloatingAssistant() {
               <small>Verification codes are sent and checked in the secure account forms, never in this chat.</small>
             </div>
           )}
-          {isJack && <div className="das-ai-account-actions das-ai-account-compact"><button type="button" onClick={()=>openAuth('login')}>Sign in</button><button type="button" onClick={()=>openAuth('signup')}>Create account</button></div>}
+          
           {isJack && authOpen && <div className="das-ai-auth-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setAuthOpen(false);}}>
             <form className="das-ai-auth-modal" onSubmit={submitAuth} aria-label="Buyer account access">
               <div className="das-ai-auth-head"><strong>{authMode==='login'?'Sign in':authMode==='signup'?'Create your account':'Reset password'}</strong><button type="button" onClick={()=>setAuthOpen(false)} aria-label="Close">×</button></div>
               {authMode==='signup'&&authStep==='details'&&<label>Full name<input required value={authName} onChange={e=>setAuthName(e.target.value)} autoComplete="name"/></label>}
               <label>Email address<input required type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} autoComplete="email"/></label>
               {authMode==='signup'&&authStep==='details'&&<label>Mobile number<input required value={authPhone} onChange={e=>setAuthPhone(e.target.value)} placeholder="07… or +254…" autoComplete="tel"/></label>}
-              {((authMode==='login'&&authStep==='details')||(authMode==='signup'&&authStep==='details')||(authMode==='reset'&&authStep==='verify'))&&<label>{authMode==='reset'?'New password':'Password'}<input required type="password" minLength={10} maxLength={128} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} autoComplete={authMode==='login'?'current-password':'new-password'}/></label>}
+              {((authMode==='login'&&authStep==='password')||(authMode==='signup'&&authStep==='details')||(authMode==='reset'&&authStep==='verify'))&&<label>{authMode==='reset'?'New password':'Password'}<input required type="password" minLength={10} maxLength={128} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} autoComplete={authMode==='login'?'current-password':'new-password'}/></label>}
               {authStep==='verify'&&<label>6-digit email code<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={authCode} onChange={e=>setAuthCode(e.target.value.replace(/\D/g,'').slice(0,6))}/></label>}
               {authError&&<p className="das-ai-auth-error" role="alert">{authError}</p>}{authNotice&&<p className="das-ai-auth-notice" role="status">{authNotice}</p>}
-              <button className="das-ai-auth-submit" type="submit" disabled={authBusy}>{authBusy?'Please wait…':authMode==='login'?(authStep==='details'?'Continue':'Verify and sign in'):authMode==='signup'?(authStep==='details'?'Send verification code':'Create account'):(authStep==='details'?'Send reset code':'Update password')}</button>
-              {authMode==='login'&&authStep==='details'&&<button className="das-ai-auth-link" type="button" onClick={()=>openAuth('reset')}>Forgot password?</button>}{authStep==='verify'&&<button className="das-ai-auth-link" type="button" onClick={()=>{setAuthStep('details');setAuthCode('');setAuthNotice('');setAuthError('');}}>Change details / resend later</button>}
+              <button className="das-ai-auth-submit" type="submit" disabled={authBusy}>{authBusy?'Please wait…':authMode==='login'?(authStep==='details'?'Continue':authStep==='password'?'Send sign-in code':'Verify and sign in'):authMode==='signup'?(authStep==='details'?'Send verification code':'Create account'):(authStep==='details'?'Send reset code':'Update password')}</button>
+              {authMode==='login'&&(authStep==='details'||authStep==='password')&&<button className="das-ai-auth-link" type="button" onClick={()=>openAuth('reset')}>Forgot password?</button>}{authMode==='login'&&authStep==='password'&&<button className="das-ai-auth-link" type="button" onClick={()=>{setAuthStep('details');setAuthPassword('');setAuthError('');}}>Back to email</button>}{authStep==='verify'&&<button className="das-ai-auth-link" type="button" onClick={()=>{setAuthStep('details');setAuthCode('');setAuthNotice('');setAuthError('');}}>Change details / resend later</button>}
               {authMode!=='login'&&<button className="das-ai-auth-link" type="button" onClick={()=>{setAuthMode('login');setAuthStep('details');setAuthNotice('');setAuthError('');}}>Back to sign in</button>}
             </form></div>}
           {shopContact && (shopContact.whatsapp || shopContact.phone || shopContact.email) ? (
