@@ -116,31 +116,51 @@ async function resolveShop(sql: any, req: any, requestedSlug: string) {
 async function openRouterReply(system: string, history: any[], model: string) {
   const key = env('OPENROUTER_API_KEY');
   if (!key) throw new Error('AI_NOT_CONFIGURED');
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: 'Bearer ' + key,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': env('APP_URL') || 'https://dasmarket.co.ke',
-      'X-Title': 'DASMARKET AI',
-    },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: 'system', content: system }, ...history],
-      temperature: 0.35,
-      max_tokens: 700,
-    }),
-    signal: AbortSignal.timeout(25_000),
-  });
-  const payload: any = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const detail = safeText(payload?.error?.message || '', 250);
-    console.error('[DASMARKET AI] OpenRouter request failed:', response.status, detail);
-    throw new Error(response.status === 429 ? 'AI_RATE_LIMIT' : 'AI_UPSTREAM');
+  // Keep production inference free. A configured free model is preferred; otherwise
+  // OpenRouter's live free-model router selects an available compatible model.
+  const primary = model === 'openrouter/free' || model.endsWith(':free') ? model : 'openrouter/free';
+  const models = primary === 'openrouter/free' ? undefined : ['openrouter/free'];
+  let lastError: any = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + key,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': env('APP_URL') || 'https://dasmarket.co.ke',
+          'X-Title': 'DASMARKET AI',
+        },
+        body: JSON.stringify({
+          model: primary,
+          ...(models ? { models } : {}),
+          provider: { sort: 'throughput', allow_fallbacks: true },
+          messages: [{ role: 'system', content: system }, ...history],
+          temperature: 0.35,
+          max_tokens: 700,
+        }),
+        signal: AbortSignal.timeout(25_000),
+      });
+      const payload: any = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = safeText(payload?.error?.message || '', 250);
+        console.error('[DASMARKET AI] OpenRouter request failed:', response.status, detail);
+        lastError = new Error(response.status === 429 ? 'AI_RATE_LIMIT' : 'AI_UPSTREAM');
+        if (response.status < 500 && response.status !== 429) break;
+        continue;
+      }
+      const content = payload?.choices?.[0]?.message?.content;
+      if (typeof content !== 'string' || !content.trim()) {
+        lastError = new Error('AI_EMPTY');
+        continue;
+      }
+      return content.trim().slice(0, 6000);
+    } catch (error: any) {
+      lastError = error;
+      console.error('[DASMARKET AI] OpenRouter attempt failed:', safeText(error?.message || error, 200));
+    }
   }
-  const content = payload?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string' || !content.trim()) throw new Error('AI_EMPTY');
-  return content.trim().slice(0, 6000);
+  throw lastError || new Error('AI_UPSTREAM');
 }
 
 export default async function handler(req: any, res: any) {
@@ -282,7 +302,8 @@ export default async function handler(req: any, res: any) {
     let persistenceIdentity: { userId: string; tenantId: string } | null = null;
     let sellerForActions: any = null;
     let pendingAction: any = null;
-    let model = env(assistant === 'jack' ? 'OPENROUTER_JACK_MODEL' : assistant === 'seller' ? 'OPENROUTER_SELLER_MODEL' : 'OPENROUTER_DASBOT_MODEL') || env('OPENROUTER_MODEL') || 'openrouter/free';
+    const configuredModel = env(assistant === 'jack' ? 'OPENROUTER_JACK_MODEL' : assistant === 'seller' ? 'OPENROUTER_SELLER_MODEL' : 'OPENROUTER_DASBOT_MODEL') || env('OPENROUTER_MODEL') || 'openrouter/free';
+    let model = configuredModel === 'openrouter/free' || configuredModel.endsWith(':free') ? configuredModel : 'openrouter/free';
 
     if (assistant === 'jack') {
       const shop = await resolveShop(sql, req, safeText(body.shopSlug, 60));
