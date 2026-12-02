@@ -321,8 +321,8 @@ export default async function handler(req: any, res: any) {
       const shop = await resolveShop(sql, req, safeText(body.shopSlug, 60));
       if (!shop) return send(res, 404, { error: 'This shop could not be found. Please refresh the storefront and try again.' });
       const query = history[history.length - 1].content.trim();
-      const cartIntent = /\\b(?:my\\s+)?cart\\b|\\b(?:what|items?)\\s+(?:is|are)\\s+in\\s+(?:my\\s+)?cart\\b/i.test(query);
-      const orderIntent = /\\b(?:my\\s+)?(?:recent|latest|past|previous)?\\s*orders?\\b|\\btrack\\s+(?:my\\s+)?order\\b|\\border\\s+status\\b/i.test(query);
+      const cartIntent = /\b(?:my\s+)?cart\b|\b(?:what|items?)\s+(?:is|are)\s+in\s+(?:my\s+)?cart\b/i.test(query);
+      const orderIntent = /\b(?:my\s+)?(?:recent|latest|past|previous)?\s*orders?\b|\btrack\s+(?:my\s+)?order\b|\border\s+status\b/i.test(query);
       const cartSnapshot = body.cartSnapshot && typeof body.cartSnapshot === 'object' && !Array.isArray(body.cartSnapshot) ? body.cartSnapshot : {};
 
       if (jackNeedsProductDetails(query)) {
