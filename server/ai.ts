@@ -278,6 +278,7 @@ export default async function handler(req: any, res: any) {
     const language = String(body.language || 'auto').toLowerCase();
     let system = '';
     let productsForUi: any[] = [];
+    let contactForUi: { phone: string; whatsapp: string; email: string } | null = assistant === 'dasbot' ? { phone: '+254758884861', whatsapp: '+254758884861', email: 'support@dasmarket.co.ke' } : null;
     let persistenceIdentity: { userId: string; tenantId: string } | null = null;
     let sellerForActions: any = null;
     let pendingAction: any = null;
@@ -292,6 +293,7 @@ export default async function handler(req: any, res: any) {
         getBuyer(sql, req, shop.id),
       ]);
       const site = siteRows[0] || {};
+      contactForUi = { phone: safeText(site.contact_phone || site.whatsapp_number, 80), whatsapp: safeText(site.whatsapp_number || site.contact_phone, 80), email: safeText(site.contact_email, 254) };
       if (buyer?.user_id) persistenceIdentity = { userId: String(buyer.user_id), tenantId: String(shop.id) };
       const customerOrders = buyer ? await sql`
         SELECT o.order_number,o.status,o.created_at,o.total_minor,o.currency,o.delivery_status,
@@ -366,6 +368,7 @@ export default async function handler(req: any, res: any) {
     } else {
       const seller = await getSeller(sql, req);
       sellerForActions = seller;
+      if (seller) contactForUi = { phone: safeText(seller.contact_phone || seller.whatsapp_number, 80), whatsapp: safeText(seller.whatsapp_number || seller.contact_phone, 80), email: safeText(seller.contact_email, 254) };
       if (seller?.user_id && seller?.tenant_id) persistenceIdentity = { userId: String(seller.user_id), tenantId: String(seller.tenant_id) };
       if (assistant === 'seller' && !seller) return send(res, 401, { error: 'Sign in to your seller account to use the business assistant.' });
       if (assistant === 'dasbot' && !seller) {
@@ -476,7 +479,7 @@ export default async function handler(req: any, res: any) {
         conversationId = inserted[0]?.id ? String(inserted[0].id) : null;
       }
     }
-    return send(res, 200, { ok: true, assistant, reply, model, products: productsForUi, conversationId, pendingAction, persistenceWarning: body.persistConversation === true && !persistenceIdentity ? 'Sign in to save this conversation to your account.' : undefined });
+    return send(res, 200, { ok: true, assistant, reply, model, products: productsForUi, contact: contactForUi, conversationId, pendingAction, persistenceWarning: body.persistConversation === true && !persistenceIdentity ? 'Sign in to save this conversation to your account.' : undefined });
   } catch (error: any) {
     const code = String(error?.message || '');
     if (code === 'AI_NOT_CONFIGURED') return send(res, 503, { error: 'AI assistants are not configured yet. Please contact DASMARKET support.' });
