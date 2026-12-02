@@ -96,6 +96,8 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
  const [filter,setFilter]=useState('All products'),[search,setSearch]=useState(''),[sortOrder,setSortOrder]=useState('recommended'),[priceBand,setPriceBand]=useState<'all'|'under-1000'|'1000-5000'|'5000-15000'|'15000-plus'>('all'),[inStockOnly,setInStockOnly]=useState(false),[collectionSheet,setCollectionSheet]=useState<null|'sort'|'filter'>(null),[products,setProducts]=useState<LiveProduct[]>(()=>cachedStorefront?.products||[]);
  const [catalogueOffset,setCatalogueOffset]=useState(cachedStorefront?.products.length||0),[catalogueTotal,setCatalogueTotal]=useState(cachedStorefront?.totalProducts||0),[catalogueHasMore,setCatalogueHasMore]=useState(true),[loadingMore,setLoadingMore]=useState(false);const catalogueSentinelRef=useRef<HTMLDivElement|null>(null);const [shop,setShop]=useState<{name:string;description:string;logoUrl?:string;whatsappNumber?:string;contactPhone?:string;contactEmail?:string;termsAndConditions?:string;privacyPolicy?:string;returnPolicy?:string;deliveryPolicy?:string;deliveryHomeFee?:number;deliveryPickupFee?:number;cashOnDeliveryEnabled?:boolean;cashOnPickupEnabled?:boolean;faqs?:Array<{question:string;answer:string}>;theme?:string}|null>(()=>cachedStorefront?.shop||null),[loading,setLoading]=useState(!cachedStorefront),[error,setError]=useState(''),[notFound,setNotFound]=useState(false),[cart,setCart]=useState<Record<string,number>>({}),[cartHydrating,setCartHydrating]=useState(false),[selectedProduct,setSelectedProduct]=useState<LiveProduct|null>(null),[quickViewProduct,setQuickViewProduct]=useState<LiveProduct|null>(null),[mobileSidebarOpen,setMobileSidebarOpen]=useState(false),[desktopSidebarOpen,setDesktopSidebarOpen]=useState(false),[buyerMobileNavOpen,setBuyerMobileNavOpen]=useState(false);
  const cartRef=useRef<Record<string,number>>({});
+ const productsRef=useRef<LiveProduct[]>([]);
+ useEffect(()=>{productsRef.current=products;},[products]);
  const guestPendingCartRef=useRef<Record<string,number>>({});
  const cartHydratedForUserRef=useRef<string>('');
  const cartSyncQueueRef=useRef<Promise<void>>(Promise.resolve());
@@ -334,7 +336,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
    const callback=(event as CustomEvent<{callback?:(value:any)=>void}>).detail?.callback;
    if(typeof callback!=='function')return;
    const snapshot=cartRef.current;
-   const byId=new Map(products.map((product:LiveProduct)=>[String(product.id),product]));
+   const byId=new Map(productsRef.current.map((product:LiveProduct)=>[String(product.id),product]));
    callback(Object.entries(snapshot).map(([id,quantity])=>{
     const product=byId.get(id) as LiveProduct|undefined;
     return product?{id,name:product.name,quantity,unitPrice:Number(product.price)||0,currency:product.currency||'KES'}:{id,name:'Item',quantity,unitPrice:0,currency:'KES'};
