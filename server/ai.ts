@@ -125,28 +125,66 @@ async function resolveShop(sql: any, req: any, requestedSlug: string) {
   const rows = await sql`SELECT id, name, slug FROM public.tenants WHERE lower(slug)=${slug} AND status IN ('trial','active') LIMIT 1`;
   return rows[0] || null;
 }
+let freeChatModelCache: string[] = [];
+let freeChatModelCacheAt = 0;
+let freeChatModelRefresh: Promise<string[]> | null = null;
+
+async function discoverFreeChatModels(apiKey: string): Promise<string[]> {
+  const now = Date.now();
+  if (freeChatModelCache.length && now - freeChatModelCacheAt < 10 * 60_000) return freeChatModelCache;
+  if (freeChatModelRefresh) return freeChatModelRefresh;
+  freeChatModelRefresh = (async () => {
+    try {
+      const response = await fetch('https://openrouter.ai/api/v1/models?output_modalities=text&sort=throughput-high-to-low', {
+        headers: { Authorization: 'Bearer ' + apiKey },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!response.ok) throw new Error('MODEL_CATALOG_HTTP_' + response.status);
+      const payload: any = await response.json();
+      const models = Array.isArray(payload?.data) ? payload.data : [];
+      const discovered = [...new Set(models
+        .filter((item: any) => {
+          const id = String(item?.id || '');
+          const output = item?.architecture?.output_modalities;
+          const endpoints = item?.endpoints;
+          const freePricing = Number(item?.pricing?.prompt) === 0 && Number(item?.pricing?.completion) === 0;
+          const chatCompatible = !Array.isArray(endpoints) || endpoints.includes('/api/v1/chat/completions');
+          return id.endsWith(':free') && freePricing
+            && Array.isArray(output) && output.includes('text') && chatCompatible;
+        })
+        .map((item: any) => String(item.id)))] as string[];
+      if (!discovered.length) throw new Error('MODEL_CATALOG_EMPTY');
+      freeChatModelCache = discovered;
+      freeChatModelCacheAt = Date.now();
+      console.info('[DASMARKET AI] Refreshed OpenRouter free chat model catalogue:', JSON.stringify({
+        count: discovered.length,
+        models: discovered,
+      }));
+      return discovered;
+    } catch (error: any) {
+      console.warn('[DASMARKET AI] Could not refresh OpenRouter model catalogue; using cached catalogue if available:', safeText(error?.message || error, 180));
+      return freeChatModelCache;
+    } finally {
+      freeChatModelRefresh = null;
+    }
+  })();
+  return freeChatModelRefresh;
+}
+
 async function openRouterReply(system: string, history: any[], model: string) {
   const key = env('OPENROUTER_API_KEY');
   if (!key) throw new Error('AI_NOT_CONFIGURED');
-  // Keep production inference free. A configured free model is preferred; otherwise
-  // OpenRouter's live free-model router selects an available compatible model.
-  const primary = model === 'openrouter/free' || model.endsWith(':free') ? model : 'openrouter/free';
-  // Every fallback is explicitly free so recovery can never silently incur paid model usage.
-  const defaultFreeFallbacks = [
-    'nvidia/nemotron-3.5-lightning:free',
-    'google/gemma-4-26b-a4b-it:free',
-    'google/gemma-4-31b-it:free',
-    'liquid/lfm-3-1.7b:free',
-    'recursive/flint-v1.0:free',
+
+  // Discover the live free text-chat catalogue every 10 minutes. New free models
+  // become eligible automatically; removed or paid models are excluded on refresh.
+  const discoveredModels = await discoverFreeChatModels(key);
+  const requestedPrimary = model.endsWith(':free') && discoveredModels.includes(model) ? model : '';
+  const primary = requestedPrimary || discoveredModels[0] || 'openrouter/free';
+  const fallbackModels = [
+    ...discoveredModels.filter(value => value !== primary),
+    ...(primary === 'openrouter/free' ? [] : ['openrouter/free']),
   ];
-  const configuredFallbacks = env('OPENROUTER_FALLBACK_MODELS')
-    .split(',')
-    .map(value => value.trim())
-    .filter(value => value.endsWith(':free'));
-  const fallbackModels = [...new Set(
-    (configuredFallbacks.length ? configuredFallbacks : defaultFreeFallbacks)
-      .filter(value => value !== primary)
-  )];
+
   const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -198,7 +236,6 @@ async function openRouterReply(system: string, history: any[], model: string) {
   }));
   return content.trim().slice(0, 6000);
 }
-
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Vary', 'Cookie, Host');
