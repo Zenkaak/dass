@@ -63,8 +63,10 @@ export function FloatingAssistant() {
   const initialShopSlug = useMemo(() => {
     const host = window.location.hostname.toLowerCase();
     if (host.endsWith('.dasmarket.co.ke') && !['www','app','mambu'].includes(host.split('.')[0])) return host.split('.')[0];
+    const isPlatformHost = PLATFORM_HOSTS.has(host) || host.endsWith('.vercel.app') || host.endsWith('.run.app') || host.endsWith('.googleusercontent.com') || host.endsWith('.aistudio.google.com');
+    if (!isPlatformHost) return '';
     const path = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
-    return path.length ? path[0] : '';
+    return path.length && !PLATFORM_PATHS.has(path[0]) ? path[0] : '';
   }, []);
   const [shopSlug,setShopSlug] = useState(initialShopSlug);
   useEffect(()=>{

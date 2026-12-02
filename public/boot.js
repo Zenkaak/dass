@@ -1,0 +1,136 @@
+(function () {
+  try {
+    var host = location.hostname.toLowerCase();
+    var path = location.pathname.replace(/^\/+|\/+$/g, '');
+    var first = (path.split('/')[0] || '').toLowerCase();
+    var platformHosts = [
+      'dasmarket.co.ke',
+      'www.dasmarket.co.ke',
+      'app.dasmarket.co.ke',
+      'mambu.dasmarket.co.ke',
+      'localhost',
+      '127.0.0.1',
+    ];
+    var platform =
+      platformHosts.indexOf(host) !== -1 ||
+      host.endsWith('.vercel.app') ||
+      host.endsWith('.run.app') ||
+      host.endsWith('.googleusercontent.com') ||
+      host.endsWith('.aistudio.google.com');
+    var tenantSub =
+      host.endsWith('.dasmarket.co.ke') &&
+      ['www', 'app', 'mambu'].indexOf(host.split('.')[0]) === -1;
+    var reserved = [
+      '',
+      'login',
+      'auth',
+      'signup',
+      'reset-password',
+      'dashboard',
+      'platform-admin',
+      'create-online-store',
+      'ecommerce-platform',
+      'sell-online-with-mpesa',
+      'custom-domain-online-store',
+      'online-store-management',
+    ];
+    var seller =
+      host.startsWith('adm.') || first === 'dashboard' || first === 'auth';
+    var isDash =
+      host === 'mambu.dasmarket.co.ke' ||
+      host.startsWith('adm.') ||
+      first === 'dashboard' ||
+      first === 'platform-admin';
+    var storefront =
+      !seller &&
+      (tenantSub || !platform || (Boolean(first) && reserved.indexOf(first) === -1));
+    var isStore =
+      !isDash &&
+      (Boolean(tenantSub) || !platform || (Boolean(first) && reserved.indexOf(first) === -1));
+
+    var storeSlug =
+      platform && first && reserved.indexOf(first) === -1
+        ? '&slug=' + encodeURIComponent(first)
+        : '';
+    var href = seller
+      ? '/api/storefront?manifest=1&type=seller'
+      : storefront
+        ? '/api/storefront?manifest=1&type=store' + storeSlug
+        : '/api/storefront?manifest=1&type=platform';
+
+    var link = document.querySelector('link[rel="manifest"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'manifest';
+      document.head.appendChild(link);
+    }
+    link.href = href;
+
+    if (storefront) {
+      fetch(href, { cache: 'no-store' })
+        .then(function (response) {
+          return response.ok ? response.json() : null;
+        })
+        .then(function (manifest) {
+          if (!manifest) return;
+          var appName = manifest.name || manifest.short_name || 'Shop';
+          var appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+          var applicationName = document.querySelector('meta[name="application-name"]');
+          if (appleTitle) appleTitle.setAttribute('content', appName);
+          if (applicationName) applicationName.setAttribute('content', appName);
+          document.title = appName;
+        })
+        .catch(function () {});
+    }
+
+    if (isStore) {
+      document.documentElement.classList.add('sf-boot');
+      var tc = document.querySelector('meta[name="theme-color"]');
+      if (tc) tc.setAttribute('content', '#fafafa');
+    }
+
+    var mountSkeleton = function () {
+      if (!document.documentElement.classList.contains('sf-boot')) return;
+      var root = document.getElementById('root');
+      if (!root || root.children.length) return;
+      var cards = '';
+      for (var i = 0; i < 8; i++) {
+        cards +=
+          '<div class="sf-boot-card">' +
+          '<div class="sf-sk" style="aspect-ratio:1/1;width:100%"></div>' +
+          '<div class="sf-sk" style="height:11px;width:48%"></div>' +
+          '<div class="sf-sk" style="height:15px;width:88%"></div>' +
+          '<div class="sf-sk" style="height:18px;width:42%;margin-top:auto"></div>' +
+          '<div class="sf-sk" style="height:36px;width:100%"></div>' +
+          '</div>';
+      }
+      root.innerHTML =
+        '<div class="sf-boot-shell" aria-busy="true" aria-label="Loading storefront">' +
+        '<div class="sf-boot-head"><div class="sf-boot-head-in">' +
+        '<div class="sf-boot-row"><div class="sf-sk" style="width:36px;height:36px"></div><div class="sf-sk" style="width:140px;height:20px"></div></div>' +
+        '<div class="sf-sk" style="flex:1;max-width:460px;height:38px"></div>' +
+        '<div class="sf-sk" style="width:74px;height:34px"></div>' +
+        '</div></div>' +
+        '<div class="sf-boot-body">' +
+        '<div class="sf-boot-hero">' +
+        '<div style="display:flex;flex-direction:column;gap:10px">' +
+        '<div class="sf-sk" style="width:38%;height:12px"></div>' +
+        '<div class="sf-sk" style="width:82%;height:24px"></div>' +
+        '<div class="sf-sk" style="width:65%;height:14px"></div>' +
+        '<div class="sf-sk" style="width:110px;height:34px;margin-top:6px"></div>' +
+        '</div>' +
+        '<div class="sf-sk" style="width:100%;aspect-ratio:4/3;max-height:175px"></div>' +
+        '</div>' +
+        '<div class="sf-boot-grid">' +
+        cards +
+        '</div>' +
+        '</div></div>';
+    };
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', mountSkeleton, { once: true });
+    } else {
+      mountSkeleton();
+    }
+  } catch (e) {}
+})();

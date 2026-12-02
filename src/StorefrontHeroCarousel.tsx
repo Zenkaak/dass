@@ -85,7 +85,7 @@ export const StorefrontHeroCarousel = memo(function StorefrontHeroCarousel({
                         'Explore quality products with transparent pricing and direct seller coordination.'}
                     </p>
                     <strong className="sf-hero-price">
-                      KES {slideProduct.price.toLocaleString('en-KE')}
+                      KES {Number(slideProduct.price || 0).toLocaleString('en-KE')}
                     </strong>
                     <div className="sf-hero-actions">
                       <button
