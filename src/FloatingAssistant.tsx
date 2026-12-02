@@ -243,12 +243,16 @@ export function FloatingAssistant() {
     try {
       let cartSnapshot:any[] = [];
       if (isJack && /\b(?:my\s+)?cart\b|\b(?:what|items?)\s+(?:is|are)\s+in\s+(?:my\s+)?cart\b/i.test(content)) {
-        cartSnapshot = await new Promise<any[]>(resolve => {
+        const cartItems = await new Promise<any[]>(resolve => {
           let settled = false;
           const finish = (value:any[]) => { if (!settled) { settled = true; resolve(value); } };
           window.dispatchEvent(new CustomEvent('dasmarket:assistant-cart-query', { detail: { callback: finish } }));
           window.setTimeout(() => finish([]), 500);
         });
+        // The AI API expects a product-ID keyed object, not the array returned by the storefront event.
+        cartSnapshot = Object.fromEntries(cartItems
+          .filter(item => item && typeof item.id === 'string' && Number(item.quantity) > 0)
+          .map(item => [item.id, { name: item.name, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice) || 0, currency: item.currency || 'KES' }]));
       }
       const response = await fetch('/api/ai', {
         method: 'POST',
