@@ -138,17 +138,11 @@ export function FloatingAssistant() {
       if (detail.success && detail.productId) setCartProductIds(current => current.includes(detail.productId!) ? current : [...current, detail.productId!]);
       if (detail.productId) setAddingProductIds(current => current.filter(id => id !== detail.productId));
     };
-    const onCartSnapshot = (event: Event) => {
-      const callback = (event as CustomEvent<{callback?:(value:any[])=>void}>).detail?.callback;
-      if (typeof callback === 'function') callback([]);
-    };
     window.addEventListener('dasmarket:cart-updated', onCartUpdated);
     window.addEventListener('dasmarket:assistant-cart-result', onCartResult);
-    window.addEventListener('dasmarket:assistant-cart-query', onCartSnapshot);
     return () => {
       window.removeEventListener('dasmarket:cart-updated', onCartUpdated);
       window.removeEventListener('dasmarket:assistant-cart-result', onCartResult);
-      window.removeEventListener('dasmarket:assistant-cart-query', onCartSnapshot);
     };
   }, []);
   useEffect(() => {
