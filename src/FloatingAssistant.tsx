@@ -188,7 +188,7 @@ export function FloatingAssistant() {
     setMessages(next);
     setDraft('');
     setError('');
-    if (isJack && /^(?:please\s+)?(?:sign\s*in|log\s*in|login|sign\s*up|create\s+(?:an?\s+)?account|register|forgot\s+(?:my\s+)?password|reset\s+(?:my\s+)?password)[.! ]*$/i.test(content)) {
+    if (isJack && content.length < 100 && /\b(sign\s*in|log\s*in|login|sign\s*up|create\s+(?:an?\s+)?account|register|forgot\s+(?:my\s+)?password|reset\s+(?:my\s+)?password)\b/i.test(content)) {
       const mode = /sign\s*up|create|register/i.test(content) ? 'signup' : /forgot|reset/i.test(content) ? 'reset' : 'login';
       openAuth(mode as 'login'|'signup'|'reset');
       setMessages(current=>[...current,{role:'assistant',content:mode==='login'?'Of course. What email address did you register with?':mode==='signup'?'Absolutely. Let’s create your buyer account securely. Please enter your details.':'I can help you reset your password. Enter your registered email address.'}]);
