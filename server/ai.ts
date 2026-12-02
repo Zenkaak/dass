@@ -375,9 +375,18 @@ export default async function handler(req: any, res: any) {
     const reply = await openRouterReply(system, history, model);
     let conversationId: string | null = null;
     if (body.persistConversation === true && persistenceIdentity) {
-      const storedMessages = [...history, { role: 'assistant', content: reply }].slice(-40).map((item: any) => ({ role: item.role, content: redactCredentials(safeText(item.content, 1800)) }));
+      const incoming = [...history, { role: 'assistant', content: reply }].map((item: any) => ({ role: item.role, content: redactCredentials(safeText(item.content, 1800)) }));
       const requestedId = safeText(body.conversationId, 64);
       if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedId)) {
+        const existing = await sql`SELECT messages FROM public.ai_conversations WHERE id=${requestedId} AND user_id=${persistenceIdentity.userId} AND tenant_id=${persistenceIdentity.tenantId} AND assistant_key=${assistant} LIMIT 1`;
+        const previous = Array.isArray(existing[0]?.messages) ? existing[0].messages : [];
+        let overlap = Math.min(previous.length, incoming.length);
+        while (overlap > 0) {
+          const same = previous.slice(-overlap).every((item: any, index: number) => item?.role === incoming[index]?.role && item?.content === incoming[index]?.content);
+          if (same) break;
+          overlap -= 1;
+        }
+        const storedMessages = [...previous, ...incoming.slice(overlap)].slice(-40);
         const updated = await sql`UPDATE public.ai_conversations SET messages=${JSON.stringify(storedMessages)}::jsonb,updated_at=now() WHERE id=${requestedId} AND user_id=${persistenceIdentity.userId} AND tenant_id=${persistenceIdentity.tenantId} AND assistant_key=${assistant} RETURNING id`;
         if (updated[0]?.id) conversationId = String(updated[0].id);
       }
