@@ -330,6 +330,17 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
  },[slug]);
 
  useEffect(()=>{
+  const assistantCartQuery=(event:Event)=>{
+   const callback=(event as CustomEvent<{callback?:(value:any)=>void}>).detail?.callback;
+   if(typeof callback!=='function')return;
+   const snapshot=cartRef.current;
+   const byId=new Map(products.map((product:LiveProduct)=>[String(product.id),product]));
+   callback(Object.entries(snapshot).map(([id,quantity])=>{
+    const product=byId.get(id) as LiveProduct|undefined;
+    return product?{id,name:product.name,quantity,unitPrice:Number(product.price)||0,currency:product.currency||'KES'}:{id,name:'Item',quantity,unitPrice:0,currency:'KES'};
+   }));
+  };
+  window.addEventListener('dasmarket:assistant-cart-query',assistantCartQuery);
   const addAssistantProduct=(event:Event)=>{
    const productId=String((event as CustomEvent<{productId?:string}>).detail?.productId||'').trim();
    const activeSlug=slugRef.current;
@@ -366,6 +377,7 @@ function MerchantStore({ slug: initialSlug, initialBuyerPage = 'store' }: { slug
   };
   window.addEventListener('dasmarket:assistant-open-product',openAssistantProduct);
   return()=>{
+   window.removeEventListener('dasmarket:assistant-cart-query',assistantCartQuery);
    window.removeEventListener('dasmarket:assistant-add-to-cart',addAssistantProduct);
    window.removeEventListener('dasmarket:assistant-open-product',openAssistantProduct);
   };
