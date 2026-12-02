@@ -23,8 +23,11 @@ function storageUrl(key:string,method:'PUT'|'GET'){
  const now=new Date(bucketTime),amz=now.toISOString().slice(0,19).replace(/[-:T]/g,'')+'Z',day=amz.slice(0,8),scope=day+'/'+cfg.region+'/s3/aws4_request',path='/'+cfg.bucket+'/'+key.split('/').map(awsEncode).join('/');
  const params:any={'X-Amz-Algorithm':'AWS4-HMAC-SHA256','X-Amz-Credential':cfg.access+'/'+scope,'X-Amz-Date':amz,'X-Amz-Expires':method==='GET'?'3600':'300','X-Amz-SignedHeaders':'host'};
  const canonicalQuery=Object.keys(params).sort().map(k=>awsEncode(k)+'='+awsEncode(params[k])).join('&');
- const canonical=[method,path,canonicalQuery,'host:'+cfg.host+'\n','host','UNSIGNED-PAYLOAD'].join('\n');
- const toSign=['AWS4-HMAC-SHA256',amz,scope,crypto.createHash('sha256').update(canonical).digest('hex')].join('\n');
+ const canonical=[method,path,canonicalQuery,'host:'+cfg.host+'
+','host','UNSIGNED-PAYLOAD'].join('
+');
+ const toSign=['AWS4-HMAC-SHA256',amz,scope,crypto.createHash('sha256').update(canonical).digest('hex')].join('
+');
  const kDate=hmac('AWS4'+cfg.secret,day),kRegion=hmac(kDate,cfg.region),kService=hmac(kRegion,'s3'),kSigning=hmac(kService,'aws4_request'),signature=hmac(kSigning,toSign,'hex');
  return cfg.endpointClean+path+'?'+canonicalQuery+'&X-Amz-Signature='+signature;
 }
@@ -52,7 +55,9 @@ function productOut(p:any,includeMetadata=false){
   const value=typeof item==='string'?item:String(item?.url||item?.src||item?.publicUrl||item?.public_url||item?.key||item?.path||'');
   return resolveMediaUrl(value);
  }).filter(Boolean);
- const categoryPath=String(p.metadata?.category_path||'');\n const categoryParts=categoryPath.split('>').map((part:string)=>part.trim()).filter(Boolean);\n return {id:p.id,name:p.name,description:p.description,images,imageUrl:images[0]||'',category:String(p.metadata?.category||categoryParts[1]||(p.product_type==='data_bundle'?'Data bundles':p.product_type==='digital'?'Digital products':'Shop products')),parentCategory:String(p.metadata?.parent_category||categoryParts[0]||''),categoryPath,spotlight:Boolean(p.metadata?.spotlight),testProduct:Boolean(p.metadata?.test_product),type:p.product_type,price:Number(p.price_minor)/100,currency:p.currency,stockQuantity:p.stock_quantity,active:p.is_active,sku:p.sku||'',ratingAverage:Number(p.rating_average||0),ratingCount:Number(p.rating_count||0),catalogRating:Number(p.metadata?.specifications?.rating||p.metadata?.rating||0),catalogRatingCount:Number(p.metadata?.specifications?.review_count||p.metadata?.review_count||0),condition:String(p.metadata?.condition||''),...(includeMetadata?{metadata:p.metadata||{}}:{})};
+ const categoryPath=String(p.metadata?.category_path||'');
+ const categoryParts=categoryPath.split('>').map((part:string)=>part.trim()).filter(Boolean);
+ return {id:p.id,name:p.name,description:p.description,images,imageUrl:images[0]||'',category:String(p.metadata?.category||categoryParts[1]||(p.product_type==='data_bundle'?'Data bundles':p.product_type==='digital'?'Digital products':'Shop products')),parentCategory:String(p.metadata?.parent_category||categoryParts[0]||''),categoryPath,spotlight:Boolean(p.metadata?.spotlight),testProduct:Boolean(p.metadata?.test_product),type:p.product_type,price:Number(p.price_minor)/100,currency:p.currency,stockQuantity:p.stock_quantity,active:p.is_active,sku:p.sku||'',ratingAverage:Number(p.rating_average||0),ratingCount:Number(p.rating_count||0),catalogRating:Number(p.metadata?.specifications?.rating||p.metadata?.rating||0),catalogRatingCount:Number(p.metadata?.specifications?.review_count||p.metadata?.review_count||0),condition:String(p.metadata?.condition||''),...(includeMetadata?{metadata:p.metadata||{}}:{})};
 }
 
 export default async function handler(req:any,res:any){
