@@ -131,7 +131,21 @@ async function openRouterReply(system: string, history: any[], model: string) {
   // Keep production inference free. A configured free model is preferred; otherwise
   // OpenRouter's live free-model router selects an available compatible model.
   const primary = model === 'openrouter/free' || model.endsWith(':free') ? model : 'openrouter/free';
-  const models = primary === 'openrouter/free' ? undefined : ['openrouter/free'];
+  // Keep every fallback on a free endpoint: a busy provider should not take Jack offline
+  // and must never silently route a shopper request to a billable model.
+  const defaultFreeFallbacks = [
+    'nvidia/nemotron-3.5-lightning:free',
+    'google/gemma-4-26b-a4b-it:free',
+    'google/gemma-4-31b-it:free',
+    'liquid/lfm-3-1.7b:free',
+    'recursive/flint-v1.0:free',
+  ];
+  const configuredFallbacks = env('OPENROUTER_FALLBACK_MODELS')
+    .split(',')
+    .map(value => value.trim())
+    .filter(value => value.endsWith(':free'));
+  const fallbackModels = [...new Set([...(configuredFallbacks.length ? configuredFallbacks : defaultFreeFallbacks)].filter(value => value !== primary))];
+  const models = fallbackModels.length ? fallbackModels : undefined;
   let lastError: any = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
