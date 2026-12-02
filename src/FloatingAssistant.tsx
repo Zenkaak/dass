@@ -92,7 +92,26 @@ export function FloatingAssistant() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.reply) throw new Error(data.error || 'I couldn’t respond just now. Please try again.');
-      const products = Array.isArray(data.products) ? data.products.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string').slice(0, 8) : [];
+      let products: AssistantProduct[] = Array.isArray(data.products) ? data.products.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string').slice(0, 8) : [];
+      if (isJack && products.length) {
+        try {
+          const host = window.location.hostname.toLowerCase();
+          const pathScoped = PLATFORM_HOSTS.has(host) || host.endsWith('.vercel.app') || host.endsWith('.run.app') || host.endsWith('.googleusercontent.com') || host.endsWith('.aistudio.google.com');
+          const tenantSubdomain = host.endsWith('.dasmarket.co.ke') && !['www','app','mambu'].includes(host.split('.')[0]);
+          const params = new URLSearchParams();
+          if ((pathScoped || tenantSubdomain) && shopSlug) params.set('slug', shopSlug);
+          params.set('ids', products.map(item => item.id).join(','));
+          const detailResponse = await fetch('/api/storefront?' + params.toString(), { credentials: 'same-origin', cache: 'no-store' });
+          if (detailResponse.ok) {
+            const detailData = await detailResponse.json();
+            const details = new Map((Array.isArray(detailData.products) ? detailData.products : []).map((item: any) => [String(item.id), item]));
+            products = products.map(item => {
+              const detail: any = details.get(item.id);
+              return detail ? { ...item, image: detail.imageUrl || detail.images?.[0] || item.image, stock: detail.stockQuantity } : item;
+            });
+          }
+        } catch { /* Product text and price remain available if image lookup is unavailable. */ }
+      }
       setMessages(current => [...current, { role: 'assistant', content: String(data.reply), products }]);
     } catch (e: any) {
       setError(e?.message || 'Connection problem. Please try again.');
