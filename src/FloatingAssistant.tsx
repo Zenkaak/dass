@@ -97,13 +97,15 @@ export function FloatingAssistant() {
   const [authNotice, setAuthNotice] = useState('');
   const [authError, setAuthError] = useState('');
 
-  // Always ask the active storefront first. The window snapshot is only a
-  // fallback because it can belong to an earlier shop render or cart state.
+  // A storefront can briefly answer with its initial empty React state while
+  // its persisted cart is still hydrating. Never treat that first empty reply
+  // as authoritative: retry, then consult the shared live snapshot.
   function requestLiveCartSnapshot(): Promise<any[]> {
     return new Promise(resolve => {
       let settled = false;
       let attempts = 0;
       let retryTimer: number | undefined;
+      let lastNonEmpty: any[] = [];
       const finish = (items: any[]) => {
         if (settled) return;
         settled = true;
@@ -113,14 +115,26 @@ export function FloatingAssistant() {
       const request = () => {
         if (settled) return;
         attempts += 1;
-        window.dispatchEvent(new CustomEvent('dasmarket:assistant-cart-query', { detail: { callback: finish } }));
-        if (attempts >= 6) {
+        window.dispatchEvent(new CustomEvent('dasmarket:assistant-cart-query', {
+          detail: { callback: (items: any[]) => {
+            if (Array.isArray(items) && items.some(item => item && Number(item.quantity) > 0)) {
+              lastNonEmpty = items;
+              finish(items);
+            }
+          } }
+        }));
+        if (attempts >= 8) {
           retryTimer = window.setTimeout(() => {
             const fallback = (window as any).__dasmarketLiveCart;
-            finish(fallback && Array.isArray(fallback.items) ? fallback.items : []);
-          }, 150);
+            const fallbackItems = fallback && Array.isArray(fallback.items)
+              ? fallback.items.filter((item: any) => item && Number(item.quantity) > 0)
+              : [];
+            if (fallbackItems.length) finish(fallbackItems);
+            else if (lastNonEmpty.length) finish(lastNonEmpty);
+            else finish([]);
+          }, 180);
         } else {
-          retryTimer = window.setTimeout(request, 120);
+          retryTimer = window.setTimeout(request, 150);
         }
       };
       request();
