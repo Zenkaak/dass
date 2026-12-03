@@ -116,7 +116,7 @@ export default async function handler(req:any,res:any){
    res.setHeader('Content-Disposition','inline; filename="'+catalogSlug+'-meta-catalog.csv"');
    res.setHeader('Cache-Control','public, max-age=300, s-maxage=300, stale-while-revalidate=600');
    res.setHeader('X-Catalog-Product-Count',String(lines.length-1));
-   return res.status(200).send(lines.join('\\n')+'\\n');
+   return res.status(200).send(lines.join('\n')+'\n');
   }
   let slug=String(req.query?.slug||'').toLowerCase().trim();
   const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim().split(':')[0].toLowerCase();
