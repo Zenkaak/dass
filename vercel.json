@@ -6,7 +6,51 @@
   },
   "redirects": [
     {
-      "source": "/:path(create-online-store|ecommerce-platform|sell-online-with-mpesa|custom-domain-online-store|online-store-management)/?",
+      "source": "/create-online-store",
+      "has": [
+        {
+          "type": "host",
+          "value": "(www\\.)?blackhole\\.co\\.ke"
+        }
+      ],
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/ecommerce-platform",
+      "has": [
+        {
+          "type": "host",
+          "value": "(www\\.)?blackhole\\.co\\.ke"
+        }
+      ],
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/sell-online-with-mpesa",
+      "has": [
+        {
+          "type": "host",
+          "value": "(www\\.)?blackhole\\.co\\.ke"
+        }
+      ],
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/custom-domain-online-store",
+      "has": [
+        {
+          "type": "host",
+          "value": "(www\\.)?blackhole\\.co\\.ke"
+        }
+      ],
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/online-store-management",
       "has": [
         {
           "type": "host",
