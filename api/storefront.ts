@@ -280,10 +280,95 @@ export default async function handler(req:any,res:any){
             WHEN 'watches' THEN 'jewellery & accessories'
             WHEN 'all games' THEN 'video games'
             ELSE '__no_category_alias__' END
-          OR lower(trim(COALESCE(p.metadata->>'brand',p.metadata->'specifications'->>'brand',''))) = CASE
-            WHEN lower(trim(selected.value))='iphones' THEN 'apple'
-            WHEN lower(trim(selected.value)) LIKE '% phones' THEN regexp_replace(lower(trim(selected.value)), ' phones$', '')
-            ELSE '__no_brand_match__' END
+          OR (
+            lower(trim(COALESCE(p.metadata->>'brand',p.metadata->'specifications'->>'brand',''))) = CASE
+              WHEN lower(trim(selected.value))='iphones' THEN 'apple'
+              WHEN lower(trim(selected.value)) LIKE '% phones' THEN regexp_replace(lower(trim(selected.value)), ' phones
+      ))
+      AND (cardinality(${requestedIds}::uuid[])=0 OR p.id=ANY(${requestedIds}::uuid[]))
+      AND (${requestedProductKey}='' OR p.sku=${requestedProductKey} OR p.id::text=${requestedProductKey})
+  ), product_page_base AS (
+    SELECT p.id,p.name,
+      CASE WHEN ${isDetailFetch} THEN p.description ELSE LEFT(COALESCE(p.description,''),260) END AS description,
+      p.product_type,p.price_minor,p.currency,p.stock_quantity,p.is_active,
+      CASE WHEN ${isDetailFetch} THEN p.images
+        WHEN jsonb_typeof(p.images)='array' AND jsonb_array_length(p.images)>0 THEN (
+          SELECT COALESCE(jsonb_agg(e.val ORDER BY e.ord),'[]'::jsonb)
+          FROM jsonb_array_elements(p.images) WITH ORDINALITY AS e(val,ord)
+          WHERE e.ord<=3
+        )
+        ELSE '[]'::jsonb END AS images,
+      jsonb_build_object(
+        'category',p.metadata->>'category',
+        'parent_category',p.metadata->>'parent_category',
+        'category_path',p.metadata->>'category_path',
+        'brand',COALESCE(p.metadata->>'brand',p.metadata->'specifications'->>'brand'),
+        'seo_keywords',p.metadata->>'seo_keywords',
+        'spotlight',p.metadata->'spotlight',
+        'test_product',p.metadata->'test_product',
+        'rating',p.metadata->'rating',
+        'market_rating',p.metadata->'market_rating',
+        'review_count',p.metadata->'review_count',
+        'specifications',p.metadata->'specifications'
+      ) AS metadata,
+      p.sku,p.created_at,fp.relevance_score
+    FROM filtered_products fp
+    JOIN public.products p ON p.id=fp.id
+    ORDER BY fp.relevance_score DESC,p.created_at DESC,p.id DESC LIMIT ${fetchLimit} OFFSET ${requestedOffset}
+  ), review_stats AS (
+    SELECT r.product_id,AVG(r.rating)::numeric(3,2) AS rating_average,COUNT(*)::int AS rating_count
+    FROM public.product_reviews r
+    JOIN product_page_base p ON p.id=r.product_id
+    JOIN target_tenant t ON t.id=r.tenant_id
+    WHERE r.status='published'
+    GROUP BY r.product_id
+  ), product_page AS (
+    SELECT p.*,COALESCE(rs.rating_average,0) AS rating_average,COALESCE(rs.rating_count,0) AS rating_count
+    FROM product_page_base p LEFT JOIN review_stats rs ON rs.product_id=p.id
+  ), page_data AS (
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'description',p.description,'product_type',p.product_type,'price_minor',p.price_minor,'currency',p.currency,'stock_quantity',p.stock_quantity,'is_active',p.is_active,'images',p.images,'metadata',p.metadata,'sku',p.sku,'rating_average',p.rating_average,'rating_count',p.rating_count) ORDER BY p.relevance_score DESC,p.created_at DESC,p.id DESC),'[]'::jsonb) AS products FROM product_page p
+  ), product_total AS (
+    SELECT CASE WHEN ${cachedTotal!==null} THEN ${cachedTotal??0}::int ELSE (SELECT COUNT(*)::int FROM filtered_products) END AS total
+  )
+  SELECT t.id AS tenant_id,t.name AS shop_name,t.slug,
+    s.description,s.logo_url,s.whatsapp_number,s.contact_phone,s.contact_email,
+    s.terms_and_conditions,s.privacy_policy,s.return_policy,s.delivery_policy,
+    s.delivery_home_fee_minor,s.delivery_pickup_fee_minor,s.cash_on_delivery_enabled,s.cash_on_pickup_enabled,s.storefront_faqs,s.storefront_theme,
+    COALESCE(pd.products,'[]'::jsonb) AS products,pt.total AS product_total
+  FROM target_tenant t
+  LEFT JOIN public.sites s ON s.tenant_id=t.id
+  CROSS JOIN page_data pd CROSS JOIN product_total pt`;
+
+  if(!rows.length){res.setHeader('Cache-Control','no-store');return send(res,404,{error:'Shop not found'});}
+  const row=rows[0];
+  const rawProducts=Array.isArray(row.products)?row.products:[];
+  const slicedProducts=cachedTotal!==null?rawProducts.slice(0,requestedLimit):rawProducts;
+  const totalProducts=cachedTotal!==null?cachedTotal:Number(row.product_total||0);
+  if(countCacheKey&&cachedTotal===null){
+   if(totalCountCache.size>=200){const first=totalCountCache.keys().next().value;if(first)totalCountCache.delete(first);}
+   totalCountCache.set(countCacheKey,{expires:Date.now()+60000,total:totalProducts});
+  }
+  const resolvedLogo=resolveMediaUrl(String(row.logo_url||''));
+  const isKingsleyShop=row.slug==='kingsley'||bareHost==='blackhole.co.ke';
+  const safeLogoUrl=(resolvedLogo.startsWith('data:')&&resolvedLogo.length>65536?'':resolvedLogo)||(isKingsleyShop?'/kingsley-logo.jpg':'');
+  const hasMore=cachedTotal!==null?rawProducts.length>requestedLimit:requestedOffset+slicedProducts.length<totalProducts;
+  const payload={shop:{name:row.shop_name,slug:row.slug,description:row.description||'',logoUrl:safeLogoUrl,whatsappNumber:row.contact_phone||row.whatsapp_number||'',contactPhone:row.contact_phone||row.whatsapp_number||'',contactEmail:row.contact_email||'',termsAndConditions:row.terms_and_conditions||'',privacyPolicy:row.privacy_policy||'',returnPolicy:row.return_policy||'',deliveryPolicy:row.delivery_policy||'',deliveryHomeFee:Number(row.delivery_home_fee_minor||0)/100,deliveryPickupFee:Number(row.delivery_pickup_fee_minor||0)/100,cashOnDeliveryEnabled:!!row.cash_on_delivery_enabled,cashOnPickupEnabled:!!row.cash_on_pickup_enabled,faqs:Array.isArray(row.storefront_faqs)?row.storefront_faqs:[],theme:/^#[0-9a-f]{6}$/i.test(String(row.storefront_theme||''))?row.storefront_theme:'#e47a13'},products:slicedProducts.map((p:any)=>productOut(p,false)),totalProducts,nextOffset:requestedOffset+slicedProducts.length,hasMore};
+  if(cacheKey){
+   if(storefrontCache.size>=150){const first=storefrontCache.keys().next().value;if(first)storefrontCache.delete(first);}
+   storefrontCache.set(cacheKey,{expires:Date.now()+60000,payload});
+  }
+  res.setHeader('Cache-Control',customHost?'private, max-age=30, stale-while-revalidate=120':'public, max-age=30, s-maxage=120, stale-while-revalidate=300');
+  return send(res,200,payload);
+ }catch(error:any){
+  console.error('storefront API error',error);
+  res.setHeader('Cache-Control','no-store');
+  return send(res,500,{error:error?.message==='DB_CONFIG'?'Storefront database is not configured':'Could not load shop'});
+ }
+}
+, '')
+              ELSE '__no_brand_match__' END
+            AND lower(COALESCE(p.name,'')) !~ '(lcd|digitizer|screen replacement|replacement screen|tempered glass|screen protector|phone case|back cover|phone cover|battery replacement|charging port|flex cable|repair part|spare part|phone holder|phone stand|phone charger|charging cable|camera lens)'
+          )
       ))
       AND (cardinality(${requestedIds}::uuid[])=0 OR p.id=ANY(${requestedIds}::uuid[]))
       AND (${requestedProductKey}='' OR p.sku=${requestedProductKey} OR p.id::text=${requestedProductKey})
