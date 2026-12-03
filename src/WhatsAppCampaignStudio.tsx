@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { strToU8, zipSync } from "fflate";
 import {
+  Archive,
   Check,
   Copy,
   Download,
   ExternalLink,
   ImagePlus,
+  Layers,
   MessageCircle,
+  RefreshCw,
   Sparkles,
   Tag,
 } from "lucide-react";
@@ -25,6 +29,7 @@ import "./styles.css";
 export type CampaignProduct = {
   id: string;
   name: string;
+  description?: string;
   price: number;
   category?: string;
   parentCategory?: string;
@@ -36,6 +41,15 @@ export type CampaignProduct = {
 type PosterFormat = "all" | "black-friday" | "9:16" | "1:1" | "16:9";
 type CanvasFormat = "9:16" | "1:1" | "16:9";
 type CanvasThemeKey = "bf-obsidian-gold" | "bf-crimson-flash" | "royal-purple";
+
+type FivePackSlot = {
+  productId: string;
+  title: string;
+  priceText: string;
+  description: string;
+  link: string;
+  imageSrc: string;
+};
 
 type ReadyPoster = {
   id: string;
@@ -79,6 +93,71 @@ function buildProductPath(product: CampaignProduct): string {
     subLabel && !/^\d/.test(subLabel) ? categorySlug(subLabel).replace(/-/g, "") : "products";
   return `/${first}/${second}/${encodeURIComponent(String(product.sku || product.id))}`;
 }
+
+function cleanShortDesc(raw?: string): string {
+  const cleaned = String(raw || "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/•/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "Verified quality with Lipa na M-PESA checkout and fast countrywide delivery.";
+  if (cleaned.length <= 115) return cleaned;
+  const cut = cleaned.slice(0, 115);
+  const space = cut.lastIndexOf(" ");
+  return (space > 60 ? cut.slice(0, space) : cut) + "...";
+}
+
+function defaultFiveBlackFridaySlots(siteUrl: string): FivePackSlot[] {
+  return [
+    {
+      productId: "",
+      title: "Black Friday Mega Deals (Up to 50% Off)",
+      priceText: "Up to 50% OFF",
+      description:
+        "Save big sitewide on verified electronics, phones, fashion & home essentials across Kenya.",
+      link: siteUrl,
+      imageSrc: bfStatusMain,
+    },
+    {
+      productId: "",
+      title: "Smartphones, Laptops & Audio Deals",
+      priceText: "Black Friday Tech",
+      description:
+        "Flagship smartphones, sleek ultrabooks, smartwatches & wireless headphones at markdown prices.",
+      link: `${siteUrl}/phones-and-tablets`,
+      imageSrc: bfStatusTech,
+    },
+    {
+      productId: "",
+      title: "Fashion, Sneakers & Luxury Watches",
+      priceText: "Fresh Drops",
+      description:
+        "Trendy leather sneakers, gold chronograph watches, designer shades & crossbody bags.",
+      link: `${siteUrl}/fashion`,
+      imageSrc: bfStatusFashion,
+    },
+    {
+      productId: "",
+      title: "Featured Black Friday Flash Picks",
+      priceText: "Limited Stock",
+      description:
+        "Curated top-rated bestsellers ready for instant M-PESA checkout before stock runs out.",
+      link: `${siteUrl}/collection/featured`,
+      imageSrc: bfSquareDeals,
+    },
+    {
+      productId: "",
+      title: "Home Appliances & 4K Smart TVs",
+      priceText: "Home Upgrades",
+      description:
+        "Upgrade your space with 4K Smart TVs, air fryers, espresso makers & home audio systems.",
+      link: `${siteUrl}/home-appliances`,
+      imageSrc: bfSquareHome,
+    },
+  ];
+}
+
+const NUMBER_BADGES = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"];
 
 const READY_POSTERS: ReadyPoster[] = [
   {
@@ -333,6 +412,121 @@ function loadCanvasImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+async function renderNumberedSlotCardPng(
+  slot: FivePackSlot,
+  slotNumber: number,
+  shopName: string,
+  logoUrl: string,
+  siteUrl: string
+): Promise<Uint8Array> {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1080;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return new Uint8Array();
+
+  const safeLogo = logoUrl && (logoUrl.startsWith("/") || logoUrl.startsWith("data:")) ? logoUrl : "/kingsley-logo.jpg";
+  const [brandImg, slotImg] = await Promise.all([
+    loadCanvasImage(safeLogo),
+    loadCanvasImage(slot.imageSrc),
+  ]);
+
+  const bg = ctx.createLinearGradient(0, 0, 1080, 1080);
+  bg.addColorStop(0, "#090714");
+  bg.addColorStop(0.55, "#220c46");
+  bg.addColorStop(1, "#090714");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1080, 1080);
+
+  ctx.strokeStyle = "rgba(229, 193, 88, 0.45)";
+  ctx.lineWidth = 4;
+  drawRoundRect(ctx, 36, 36, 1008, 1008, 28);
+  ctx.stroke();
+
+  // Top Header: Number Badge + Logo + Shop Name
+  ctx.fillStyle = "#e5c158";
+  drawRoundRect(ctx, 72, 68, 92, 64, 16);
+  ctx.fill();
+  ctx.fillStyle = "#140b24";
+  ctx.font = "900 34px 'Plus Jakarta Sans', system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(`#${slotNumber}`, 118, 112);
+
+  if (brandImg) {
+    drawRoundRect(ctx, 184, 68, 64, 64, 14);
+    ctx.save();
+    ctx.clip();
+    ctx.drawImage(brandImg, 184, 68, 64, 64);
+    ctx.restore();
+  }
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 26px 'Plus Jakarta Sans', system-ui, sans-serif";
+  ctx.fillText(shopName, brandImg ? 266 : 186, 109);
+
+  // Center Image Frame
+  ctx.fillStyle = slotImg ? "#ffffff" : "rgba(255,255,255,0.08)";
+  drawRoundRect(ctx, 120, 160, 840, 520, 26);
+  ctx.fill();
+  ctx.strokeStyle = "#e5c158";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  if (slotImg) {
+    ctx.save();
+    drawRoundRect(ctx, 134, 174, 812, 492, 18);
+    ctx.clip();
+    const scale = Math.min(812 / slotImg.width, 492 / slotImg.height);
+    const dw = slotImg.width * scale;
+    const dh = slotImg.height * scale;
+    ctx.drawImage(slotImg, 134 + (812 - dw) / 2, 174 + (492 - dh) / 2, dw, dh);
+    ctx.restore();
+  } else {
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#e5c158";
+    ctx.font = "900 62px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText(`DEAL #${slotNumber}`, 540, 405);
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
+    ctx.font = "600 28px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText("BLACK FRIDAY SPECIAL", 540, 460);
+  }
+
+  // Title, Price & Link Footer
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 36px 'Plus Jakarta Sans', system-ui, sans-serif";
+  const tLines = wrapCanvasLines(ctx, slot.title || `Black Friday Pick #${slotNumber}`, 920, 2);
+  let y = 740;
+  for (const l of tLines) {
+    ctx.fillText(l, 540, y);
+    y += 44;
+  }
+
+  if (slot.priceText.trim()) {
+    ctx.fillStyle = "#e5c158";
+    ctx.font = "900 42px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.fillText(slot.priceText.trim(), 540, y + 18);
+  }
+
+  const cleanLink = (slot.link || siteUrl).replace(/^https?:\/\//i, "");
+  ctx.fillStyle = "#ffffff";
+  drawRoundRect(ctx, 150, 926, 780, 66, 33);
+  ctx.fill();
+  ctx.fillStyle = "#140b24";
+  ctx.font = "800 24px 'Plus Jakarta Sans', system-ui, sans-serif";
+  ctx.fillText(
+    wrapCanvasLines(ctx, `Order #${slotNumber}: ${cleanLink}`, 730, 1)[0] || cleanLink,
+    540,
+    968
+  );
+  ctx.textAlign = "left";
+
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) return new Uint8Array();
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
 export function WhatsAppCampaignStudio({
   shopName = "KINGSLEY COLLECTION",
   storeUrl = "https://blackhole.co.ke",
@@ -375,7 +569,359 @@ export function WhatsAppCampaignStudio({
     };
   }, [products.length]);
 
-  // Custom Black Friday poster maker state
+  // -------------------------------------------------------
+  // SECTION A: 5-Image Pack + 1 Combined Message Template
+  // -------------------------------------------------------
+  const [fiveSlots, setFiveSlots] = useState<FivePackSlot[]>(() =>
+    defaultFiveBlackFridaySlots(cleanStoreUrl)
+  );
+  const [fivePackHeading, setFivePackHeading] = useState(
+    `🖤🔥 *${displayShopName} — BLACK FRIDAY TOP 5 DEALS* 🔥🖤`
+  );
+  const [fivePackCustomMessage, setFivePackCustomMessage] = useState("");
+  const [zippingPack, setZippingPack] = useState(false);
+  const collageCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const generatedFiveMessage = useMemo(() => {
+    const itemsBlock = fiveSlots
+      .map((slot, idx) => {
+        const numBadge = NUMBER_BADGES[idx] || `${idx + 1}.`;
+        const pricePart = slot.priceText.trim() ? ` — ${slot.priceText.trim()}` : "";
+        const descPart = slot.description.trim() ? `\n${slot.description.trim()}` : "";
+        const linkPart = slot.link.trim() || cleanStoreUrl;
+        return `*${numBadge} ${slot.title.trim() || `Deal #${idx + 1}`}${pricePart}*${descPart}\n👉 Order now: ${linkPart}`;
+      })
+      .join("\n\n");
+
+    const waLine = whatsappNumber.trim() ? `\n📲 WhatsApp Orders: ${whatsappNumber.trim()}` : "";
+    return `${fivePackHeading}\n\n${itemsBlock}\n\n💳 *Lipa na M-PESA* | 🚚 *Fast Delivery Kenya*\n🛍️ All Deals: ${cleanStoreUrl}${waLine}`;
+  }, [fiveSlots, fivePackHeading, cleanStoreUrl, whatsappNumber]);
+
+  const activeFiveMessage = fivePackCustomMessage || generatedFiveMessage;
+
+  function updateFiveSlot(index: number, patch: Partial<FivePackSlot>) {
+    setFivePackCustomMessage("");
+    setFiveSlots((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item))
+    );
+  }
+
+  function applyFiveSlotProduct(index: number, productId: string) {
+    if (!productId) {
+      const defaults = defaultFiveBlackFridaySlots(cleanStoreUrl);
+      updateFiveSlot(index, defaults[index] || defaults[0]);
+      return;
+    }
+    const found = availableProducts.find((p) => String(p.id) === productId);
+    if (!found) return;
+    const img = found.imageUrl || (Array.isArray(found.images) ? found.images[0] : "") || "";
+    updateFiveSlot(index, {
+      productId: String(found.id),
+      title: found.name,
+      priceText: Number(found.price) > 0 ? `KES ${Number(found.price).toLocaleString("en-KE")}` : "Black Friday Deal",
+      description: cleanShortDesc(found.description),
+      link: `${cleanStoreUrl}${buildProductPath(found)}`,
+      imageSrc: img,
+    });
+  }
+
+  function autoPickFiveProducts() {
+    if (availableProducts.length === 0) {
+      notify("No store products loaded yet — showing Black Friday category presets.");
+      return;
+    }
+    const picked = availableProducts.slice(0, 5);
+    setFivePackCustomMessage("");
+    setFiveSlots((prev) =>
+      prev.map((slot, idx) => {
+        const found = picked[idx];
+        if (!found) return slot;
+        const img = found.imageUrl || (Array.isArray(found.images) ? found.images[0] : "") || slot.imageSrc;
+        return {
+          productId: String(found.id),
+          title: found.name,
+          priceText: Number(found.price) > 0 ? `KES ${Number(found.price).toLocaleString("en-KE")}` : "Black Friday Deal",
+          description: cleanShortDesc(found.description),
+          link: `${cleanStoreUrl}${buildProductPath(found)}`,
+          imageSrc: img,
+        };
+      })
+    );
+    notify("Loaded 5 store products with descriptions & blackhole.co.ke links.");
+  }
+
+  function resetBlackFridayPresets() {
+    setFivePackCustomMessage("");
+    setFiveSlots(defaultFiveBlackFridaySlots(cleanStoreUrl));
+    notify("Loaded 5 Black Friday category images + links.");
+  }
+
+  function handleSlotUpload(index: number, file: File | null) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        updateFiveSlot(index, { imageSrc: reader.result });
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // Render Combined 5-in-1 Showcase Collage on Canvas (1080x1350)
+  useEffect(() => {
+    let alive = true;
+    const canvas = collageCanvasRef.current;
+    if (!canvas) return;
+    canvas.width = 1080;
+    canvas.height = 1350;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    (async () => {
+      const safeLogo = logoUrl && (logoUrl.startsWith("/") || logoUrl.startsWith("data:")) ? logoUrl : "/kingsley-logo.jpg";
+      const [brandImg, ...slotImgs] = await Promise.all([
+        loadCanvasImage(safeLogo),
+        ...fiveSlots.map((s) => loadCanvasImage(s.imageSrc)),
+      ]);
+      if (!alive) return;
+
+      const W = 1080;
+      const H = 1350;
+
+      const bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, "#090714");
+      bg.addColorStop(0.5, "#230d48");
+      bg.addColorStop(1, "#090714");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = "rgba(229, 193, 88, 0.4)";
+      ctx.lineWidth = 4;
+      drawRoundRect(ctx, 26, 26, W - 52, H - 52, 26);
+      ctx.stroke();
+
+      // Header
+      if (brandImg) {
+        drawRoundRect(ctx, 56, 52, 74, 74, 16);
+        ctx.save();
+        ctx.clip();
+        ctx.drawImage(brandImg, 56, 52, 74, 74);
+        ctx.restore();
+      }
+      ctx.fillStyle = "#e5c158";
+      ctx.font = "900 38px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText("BLACK FRIDAY TOP 5", brandImg ? 148 : 56, 92);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 22px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(`${displayShopName} • Pick #1–#5 below`, brandImg ? 148 : 56, 124);
+
+      // Draw 5 tiles: #1 wide hero (y=152..530), then #2,#3,#4,#5 in 2x2 grid below
+      const tiles = [
+        { x: 56, y: 156, w: 968, h: 374 },
+        { x: 56, y: 550, w: 474, h: 320 },
+        { x: 550, y: 550, w: 474, h: 320 },
+        { x: 56, y: 890, w: 474, h: 320 },
+        { x: 550, y: 890, w: 474, h: 320 },
+      ];
+
+      tiles.forEach((tile, i) => {
+        const slot = fiveSlots[i];
+        const img = slotImgs[i];
+        const isHero = i === 0;
+
+        ctx.fillStyle = "#140b26";
+        drawRoundRect(ctx, tile.x, tile.y, tile.w, tile.h, 20);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(229, 193, 88, 0.55)";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Image area
+        const imgPad = 10;
+        const capH = isHero ? 88 : 82;
+        const imgW = tile.w - imgPad * 2;
+        const imgH = tile.h - capH - imgPad;
+
+        if (img) {
+          ctx.save();
+          drawRoundRect(ctx, tile.x + imgPad, tile.y + imgPad, imgW, imgH, 14);
+          ctx.clip();
+          const scale = Math.max(imgW / img.width, imgH / img.height);
+          const dw = img.width * scale;
+          const dh = img.height * scale;
+          ctx.drawImage(
+            img,
+            tile.x + imgPad + (imgW - dw) / 2,
+            tile.y + imgPad + (imgH - dh) / 2,
+            dw,
+            dh
+          );
+          ctx.restore();
+        } else {
+          ctx.fillStyle = "rgba(255,255,255,0.08)";
+          drawRoundRect(ctx, tile.x + imgPad, tile.y + imgPad, imgW, imgH, 14);
+          ctx.fill();
+          ctx.fillStyle = "#e5c158";
+          ctx.font = "900 44px 'Plus Jakarta Sans', system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(`#${i + 1}`, tile.x + tile.w / 2, tile.y + imgH / 2 + 16);
+          ctx.textAlign = "left";
+        }
+
+        // Number badge (#1..#5)
+        ctx.fillStyle = "#e5c158";
+        drawRoundRect(ctx, tile.x + 20, tile.y + 20, 56, 40, 12);
+        ctx.fill();
+        ctx.fillStyle = "#140b24";
+        ctx.font = "900 24px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`#${i + 1}`, tile.x + 48, tile.y + 49);
+        ctx.textAlign = "left";
+
+        // Tile Footer Title + Price
+        const textBaseY = tile.y + tile.h - capH + 30;
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `700 ${isHero ? 24 : 20}px 'Plus Jakarta Sans', system-ui, sans-serif`;
+        ctx.fillText(
+          wrapCanvasLines(ctx, slot.title || `Item #${i + 1}`, tile.w - 36, 1)[0] || "",
+          tile.x + 18,
+          textBaseY
+        );
+        ctx.fillStyle = "#e5c158";
+        ctx.font = `800 ${isHero ? 22 : 19}px 'Plus Jakarta Sans', system-ui, sans-serif`;
+        ctx.fillText(
+          wrapCanvasLines(ctx, slot.priceText || "Black Friday Deal", tile.w - 36, 1)[0] || "",
+          tile.x + 18,
+          textBaseY + 32
+        );
+      });
+
+      // Bottom Store CTA Bar
+      ctx.fillStyle = "#ffffff";
+      drawRoundRect(ctx, 56, 1236, 968, 64, 32);
+      ctx.fill();
+      ctx.fillStyle = "#140b24";
+      ctx.font = "800 25px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        `See links #1–#5 below in message • Shop all at ${displayDomain}`,
+        W / 2,
+        1277
+      );
+      ctx.textAlign = "left";
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [fiveSlots, logoUrl, displayShopName, displayDomain]);
+
+  function downloadFiveCollage() {
+    const canvas = collageCanvasRef.current;
+    if (!canvas) return;
+    try {
+      const url = canvas.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "kingsley-black-friday-5-in-1-collage.png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      notify("Downloaded 5-in-1 Black Friday collage PNG.");
+    } catch {
+      notify("Replace remote blocked photos with local uploads or preset posters before exporting.");
+    }
+  }
+
+  async function downloadSingleSlotImage(index: number) {
+    const slot = fiveSlots[index];
+    if (!slot) return;
+    const isSameOrigin = slot.imageSrc.startsWith("/") || slot.imageSrc.startsWith("data:") || slot.imageSrc.startsWith("blob:");
+    if (isSameOrigin && !slot.productId) {
+      try {
+        const resp = await fetch(slot.imageSrc);
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `kingsley-deal-${index + 1}.jpg`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        notify(`Downloaded image #${index + 1}.`);
+        return;
+      } catch {
+        // fallback to numbered PNG render
+      }
+    }
+    const bytes = await renderNumberedSlotCardPng(slot, index + 1, displayShopName, logoUrl, cleanStoreUrl);
+    if (!bytes.length) return;
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "image/png" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `kingsley-deal-${index + 1}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    notify(`Downloaded image #${index + 1}.`);
+  }
+
+  async function downloadAllFivePackZip() {
+    setZippingPack(true);
+    try {
+      const entries: Record<string, Uint8Array> = {
+        "whatsapp-message.txt": strToU8(activeFiveMessage),
+      };
+      for (let i = 0; i < fiveSlots.length; i++) {
+        const slot = fiveSlots[i];
+        const safeSlug = (slot.title || `deal-${i + 1}`)
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 28);
+        const isSameOrigin =
+          slot.imageSrc.startsWith("/") ||
+          slot.imageSrc.startsWith("data:") ||
+          slot.imageSrc.startsWith("blob:");
+        if (isSameOrigin && !slot.productId) {
+          const resp = await fetch(slot.imageSrc);
+          entries[`${i + 1}-${safeSlug || `deal-${i + 1}`}.jpg`] = new Uint8Array(
+            await resp.arrayBuffer()
+          );
+        } else {
+          entries[`${i + 1}-${safeSlug || `deal-${i + 1}`}.png`] = await renderNumberedSlotCardPng(
+            slot,
+            i + 1,
+            displayShopName,
+            logoUrl,
+            cleanStoreUrl
+          );
+        }
+      }
+      const zipped = zipSync(entries, { level: 0 });
+      const blob = new Blob([zipped.buffer as ArrayBuffer], { type: "application/zip" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "kingsley-whatsapp-5-image-pack.zip";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      notify("Downloaded ZIP with all 5 images + WhatsApp message text.");
+    } catch {
+      notify("Could not build ZIP — download individual images or the 5-in-1 collage.");
+    } finally {
+      setZippingPack(false);
+    }
+  }
+
+  // -------------------------------------------------------
+  // SECTION C: Custom Single Product Black Friday Poster Maker
+  // -------------------------------------------------------
   const [selectedProductId, setSelectedProductId] = useState<string>("");
   const [canvasFormat, setCanvasFormat] = useState<CanvasFormat>("9:16");
   const [themeKey, setThemeKey] = useState<CanvasThemeKey>("bf-obsidian-gold");
@@ -419,7 +965,6 @@ export function WhatsAppCampaignStudio({
     (Array.isArray(selectedProduct?.images) ? selectedProduct.images[0] : "") ||
     "";
 
-  // Draw live custom campaign poster on canvas
   useEffect(() => {
     let active = true;
     const canvas = canvasRef.current;
@@ -444,7 +989,6 @@ export function WhatsAppCampaignStudio({
       const W = dim.w;
       const H = dim.h;
 
-      // Background gradient
       const bg = ctx.createLinearGradient(0, 0, W, H);
       bg.addColorStop(0, theme.bgTop);
       bg.addColorStop(0.52, theme.bgMid);
@@ -452,7 +996,6 @@ export function WhatsAppCampaignStudio({
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
-      // Subtle glow spotlight behind focal center
       const spot = ctx.createRadialGradient(W * 0.5, H * 0.54, 40, W * 0.5, H * 0.54, W * 0.55);
       spot.addColorStop(0, "rgba(229, 193, 88, 0.24)");
       spot.addColorStop(0.6, "rgba(124, 58, 237, 0.14)");
@@ -460,7 +1003,6 @@ export function WhatsAppCampaignStudio({
       ctx.fillStyle = spot;
       ctx.fillRect(0, 0, W, H);
 
-      // Gold outer border frame
       ctx.strokeStyle = "rgba(229, 193, 88, 0.42)";
       ctx.lineWidth = Math.max(3, Math.round(W * 0.004));
       const pad = Math.round(W * 0.04);
@@ -474,7 +1016,6 @@ export function WhatsAppCampaignStudio({
       const safeCta = (ctaUrl.trim() || cleanStoreUrl).replace(/^https?:\/\//i, "");
 
       if (canvasFormat === "16:9") {
-        // Left column brand & typography, Right column product showcase
         const leftX = 95;
         const leftMaxW = 760;
         let curY = 110;
@@ -491,7 +1032,6 @@ export function WhatsAppCampaignStudio({
         ctx.fillText(displayShopName, leftX + (brandImg ? 118 : 0), curY + 58);
 
         curY += 140;
-        // Badge
         const fullBadge = discountPct > 0 ? `${badgeText.toUpperCase()} • ${discountPct}% OFF` : badgeText.toUpperCase();
         ctx.font = "800 24px 'Plus Jakarta Sans', system-ui, sans-serif";
         const bw = Math.min(leftMaxW, ctx.measureText(fullBadge).width + 52);
@@ -536,7 +1076,6 @@ export function WhatsAppCampaignStudio({
           }
         }
 
-        // Bottom CTA pill
         const ctaY = H - 145;
         ctx.font = "800 28px 'Plus Jakarta Sans', system-ui, sans-serif";
         const ctaLabel = `Shop: ${safeCta}`;
@@ -547,7 +1086,6 @@ export function WhatsAppCampaignStudio({
         ctx.fillStyle = theme.pillText;
         ctx.fillText(wrapCanvasLines(ctx, ctaLabel, ctaW - 44, 1)[0] || ctaLabel, leftX + 32, ctaY + 43);
 
-        // Right showcase card
         const cardX = 940;
         const cardY = 120;
         const cardW = 550;
@@ -575,11 +1113,9 @@ export function WhatsAppCampaignStudio({
           ctx.textAlign = "left";
         }
       } else {
-        // Vertical 9:16 or Square 1:1 centered layout
         const isStatus = canvasFormat === "9:16";
         ctx.textAlign = "center";
 
-        // Brand Logo + Name
         const logoSize = isStatus ? 136 : 96;
         const logoY = isStatus ? 105 : 70;
         if (brandImg) {
@@ -593,7 +1129,6 @@ export function WhatsAppCampaignStudio({
         ctx.font = `800 ${isStatus ? 36 : 28}px 'Plus Jakarta Sans', system-ui, sans-serif`;
         ctx.fillText(displayShopName, W / 2, logoY + logoSize + (isStatus ? 52 : 38));
 
-        // Campaign Badge
         const badgeY = logoY + logoSize + (isStatus ? 88 : 64);
         const fullBadge = discountPct > 0 ? `${badgeText.toUpperCase()} • ${discountPct}% OFF` : badgeText.toUpperCase();
         ctx.font = `800 ${isStatus ? 30 : 24}px 'Plus Jakarta Sans', system-ui, sans-serif`;
@@ -604,7 +1139,6 @@ export function WhatsAppCampaignStudio({
         ctx.fillStyle = theme.badgeText;
         ctx.fillText(fullBadge, W / 2, badgeY + (isStatus ? 42 : 34));
 
-        // Product Showcase Box
         const boxW = isStatus ? 760 : 540;
         const boxH = isStatus ? 720 : 410;
         const boxX = (W - boxW) / 2;
@@ -635,7 +1169,6 @@ export function WhatsAppCampaignStudio({
           ctx.fillText("Lipa na M-PESA • Fast Delivery Kenya", W / 2, boxY + boxH / 2 + 76);
         }
 
-        // Headline & Price
         let textY = boxY + boxH + (isStatus ? 82 : 58);
         ctx.fillStyle = "#ffffff";
         ctx.font = `800 ${isStatus ? 50 : 38}px 'Plus Jakarta Sans', system-ui, sans-serif`;
@@ -670,7 +1203,6 @@ export function WhatsAppCampaignStudio({
           }
         }
 
-        // Bottom CTA pill linking to blackhole.co.ke
         const pillH = isStatus ? 92 : 66;
         const pillY = H - (isStatus ? 168 : 112);
         ctx.font = `800 ${isStatus ? 32 : 24}px 'Plus Jakarta Sans', system-ui, sans-serif`;
@@ -797,8 +1329,8 @@ export function WhatsAppCampaignStudio({
         <div>
           <h2>WhatsApp Campaign Studio</h2>
           <p>
-            Download ready-to-share Black Friday posters and custom product cards linking directly to{" "}
-            <strong>{displayDomain}</strong>.
+            Send 5-image multi-product broadcasts in one WhatsApp message, or download single Black
+            Friday posters linking directly to <strong>{displayDomain}</strong>.
           </p>
         </div>
         <div className="wa-studio-head-actions">
@@ -813,7 +1345,163 @@ export function WhatsAppCampaignStudio({
         </div>
       </div>
 
-      {/* Filter Bar */}
+      {/* SECTION 1: 5-IMAGE + 1-MESSAGE TEMPLATE */}
+      <section className="wa-fivepack-card" aria-label="5-Image multi-product WhatsApp campaign template">
+        <div className="wa-fivepack-head">
+          <div>
+            <h3>
+              <Layers size={17} /> 5-Image + 1-Message Campaign Template
+            </h3>
+            <p>
+              Pair 5 numbered deal images (or one 5-in-1 collage image) with one unified WhatsApp
+              message containing every description and clickable <strong>{displayDomain}</strong>{" "}
+              link.
+            </p>
+          </div>
+          <div className="wa-fivepack-presets">
+            <button type="button" className="seller-secondary-btn" onClick={resetBlackFridayPresets}>
+              <RefreshCw size={14} /> 5 Black Friday Posters
+            </button>
+            {availableProducts.length > 0 && (
+              <button type="button" className="seller-primary-btn" onClick={autoPickFiveProducts}>
+                <Sparkles size={14} /> Auto-Load 5 Store Products
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="wa-fivepack-layout">
+          <div className="wa-fivepack-slots">
+            {fiveSlots.map((slot, idx) => (
+              <div className="wa-slot-row" key={idx}>
+                <div className="wa-slot-thumb">
+                  <img
+                    src={slot.imageSrc || "/kingsley-logo.jpg"}
+                    alt={`Deal #${idx + 1}`}
+                    referrerPolicy="no-referrer"
+                  />
+                  <span>#{idx + 1}</span>
+                </div>
+                <div className="wa-slot-fields">
+                  <div className="wa-slot-top-row">
+                    {availableProducts.length > 0 && (
+                      <select
+                        aria-label={`Select store product for slot ${idx + 1}`}
+                        value={slot.productId}
+                        onChange={(e) => applyFiveSlotProduct(idx, e.target.value)}
+                      >
+                        <option value="">Preset Black Friday Poster #{idx + 1}</option>
+                        {availableProducts.map((p) => (
+                          <option key={p.id} value={String(p.id)}>
+                            {p.name} — KES {Number(p.price || 0).toLocaleString("en-KE")}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <label className="wa-slot-mini-upload">
+                      <ImagePlus size={13} /> Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={(e) => handleSlotUpload(idx, e.target.files?.[0] || null)}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="wa-slot-dl-btn"
+                      onClick={() => downloadSingleSlotImage(idx)}
+                      title={`Download image #${idx + 1}`}
+                    >
+                      <Download size={13} /> #{idx + 1}
+                    </button>
+                  </div>
+                  <div className="wa-control-row-2">
+                    <input
+                      value={slot.title}
+                      onChange={(e) => updateFiveSlot(idx, { title: e.target.value })}
+                      placeholder={`Item #${idx + 1} title`}
+                    />
+                    <input
+                      value={slot.priceText}
+                      onChange={(e) => updateFiveSlot(idx, { priceText: e.target.value })}
+                      placeholder="Price or offer (e.g. KES 4,500)"
+                    />
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={slot.description}
+                    onChange={(e) => updateFiveSlot(idx, { description: e.target.value })}
+                    placeholder={`Short description for item #${idx + 1}`}
+                  />
+                  <input
+                    value={slot.link}
+                    onChange={(e) => updateFiveSlot(idx, { link: e.target.value })}
+                    placeholder={`${cleanStoreUrl}/...`}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="wa-fivepack-output">
+            <div className="wa-collage-wrap">
+              <canvas ref={collageCanvasRef} className="wa-collage-canvas" />
+            </div>
+
+            <div className="wa-fivepack-msg-box">
+              <label>
+                Combined WhatsApp Message (All 5 Descriptions + 5 Links)
+                <input
+                  value={fivePackHeading}
+                  onChange={(e) => {
+                    setFivePackCustomMessage("");
+                    setFivePackHeading(e.target.value);
+                  }}
+                  placeholder="Campaign header line"
+                />
+              </label>
+              <textarea
+                rows={12}
+                value={activeFiveMessage}
+                onChange={(e) => setFivePackCustomMessage(e.target.value)}
+              />
+            </div>
+
+            <div className="wa-poster-actions">
+              <button
+                type="button"
+                className="seller-primary-btn"
+                disabled={zippingPack}
+                onClick={downloadAllFivePackZip}
+              >
+                <Archive size={14} /> {zippingPack ? "Packaging…" : "Download 5 Images + Message (.ZIP)"}
+              </button>
+              <button type="button" className="seller-secondary-btn" onClick={downloadFiveCollage}>
+                <Download size={14} /> 5-in-1 Collage PNG
+              </button>
+              <button
+                type="button"
+                className="seller-secondary-btn"
+                onClick={() => copyText("five-pack-msg", activeFiveMessage)}
+              >
+                {copiedId === "five-pack-msg" ? <Check size={14} /> : <Copy size={14} />}
+                {copiedId === "five-pack-msg" ? "Copied" : "Copy 1-Message Text"}
+              </button>
+              <a
+                className="wa-whatsapp-share-btn"
+                href={`https://wa.me/?text=${encodeURIComponent(activeFiveMessage)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <MessageCircle size={14} /> Send on WhatsApp
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2: SINGLE READY-MADE POSTERS */}
       <div className="wa-studio-filters" role="tablist" aria-label="Filter WhatsApp poster formats">
         {[
           { id: "black-friday", label: "Black Friday Pack (6)" },
@@ -835,7 +1523,6 @@ export function WhatsAppCampaignStudio({
         ))}
       </div>
 
-      {/* Ready-made Black Friday & Storefront Campaign Grid */}
       <section className="wa-poster-grid" aria-label="Ready-made WhatsApp campaign images">
         {filteredPosters.map((poster) => {
           const targetFullUrl = `${cleanStoreUrl}${poster.targetPath === "/" ? "" : poster.targetPath}`;
@@ -894,7 +1581,7 @@ export function WhatsAppCampaignStudio({
         })}
       </section>
 
-      {/* Custom Product & Black Friday Poster Generator */}
+      {/* SECTION 3: CUSTOM SINGLE PRODUCT BLACK FRIDAY POSTER MAKER */}
       <section className="wa-custom-builder" aria-label="Custom Black Friday product poster maker">
         <div className="wa-custom-header">
           <div>
