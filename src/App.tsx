@@ -19,6 +19,7 @@ const SellerDashboard = lazy(()=>import('./SellerDashboard').then(m=>({default:m
 const AuthPage = lazy(()=>import('./AuthPage').then(m=>({default:m.AuthPage})));
 const ReplitLandingPage = lazy(()=>import('./ReplitLandingPage'));
 const PlatformSeoPage = lazy(()=>import('./PlatformSeoPage'));
+const WhatsAppCampaignStudio = lazy(()=>import('./WhatsAppCampaignStudio').then(m=>({default:m.WhatsAppCampaignStudio})));
 const PLATFORM_SEO_PATHS = new Set(['create-online-store','ecommerce-platform','sell-online-with-mpesa','custom-domain-online-store','online-store-management']);
 function isPlatformSeoPath(path: string){return PLATFORM_SEO_PATHS.has(path.replace(/^\/+|\/+$/g,''));}
 function Deferred({children}:{children:any}) {
@@ -1401,15 +1402,16 @@ function AppRoutes() {
   const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
   const hostname = window.location.hostname.toLowerCase();
   useEffect(() => {
-    const privateRoute = hostname.startsWith("adm.") || ["login", "signup", "reset-password", "dashboard", "platform-admin"].includes(path) || path.startsWith("dashboard/") || path.startsWith("platform-admin/");
+    const privateRoute = hostname.startsWith("adm.") || ["login", "signup", "reset-password", "dashboard", "platform-admin", "whatsapp-campaigns"].includes(path) || path.startsWith("dashboard/") || path.startsWith("platform-admin/");
     if (privateRoute) {
-      document.title = path === "signup" ? "Create your seller account | DASMARKET" : path === "login" ? "Sign in | DASMARKET" : "Account | DASMARKET";
+      document.title = path === "signup" ? "Create your seller account | DASMARKET" : path === "login" ? "Sign in | DASMARKET" : path === "whatsapp-campaigns" ? "WhatsApp Campaign Studio | KINGSLEY COLLECTION" : "Account | DASMARKET";
       let robots = document.head.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
       if (!robots) { robots = document.createElement("meta"); robots.name = "robots"; document.head.appendChild(robots); }
       robots.content = "noindex,follow";
       document.head.querySelector('link[rel="canonical"]')?.remove();
     }
   }, [path]);
+  if (path === 'whatsapp-campaigns') return <Deferred><WhatsAppCampaignStudio standalone /></Deferred>;
   const tenantSubdomain = hostname.endsWith('.dasmarket.co.ke') && !['www','app','mambu'].includes(hostname.split('.')[0]) ? hostname.split('.')[0] : '';
   const isPlatformHost=hostname==='dasmarket.co.ke'||hostname==='www.dasmarket.co.ke'||hostname==='app.dasmarket.co.ke'||hostname==='mambu.dasmarket.co.ke'||hostname.endsWith('.vercel.app')||hostname.endsWith('.run.app')||hostname.endsWith('.googleusercontent.com')||hostname.endsWith('.aistudio.google.com')||hostname==='localhost'||hostname==='127.0.0.1';
   const isCustomDomain=!isPlatformHost&&!tenantSubdomain;

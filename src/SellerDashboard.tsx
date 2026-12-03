@@ -51,6 +51,9 @@ const SellerDomains = lazy(() =>
 const DisputesPanel = lazy(() =>
   import("./DisputesPanel").then((m) => ({ default: m.DisputesPanel }))
 );
+const WhatsAppCampaignStudio = lazy(() =>
+  import("./WhatsAppCampaignStudio").then((m) => ({ default: m.WhatsAppCampaignStudio }))
+);
 
 function Deferred({ children }: { children: any }) {
   return (
@@ -104,6 +107,7 @@ type SellerTabId =
   | "coupons"
   | "reports"
   | "domains"
+  | "campaigns"
   | "subscriptions";
 
 const ALL_SELLER_TABS: SellerTabId[] = [
@@ -123,6 +127,7 @@ const ALL_SELLER_TABS: SellerTabId[] = [
   "coupons",
   "reports",
   "domains",
+  "campaigns",
   "subscriptions",
 ];
 
@@ -1726,6 +1731,7 @@ export function SellerDashboard({
     { id: "coupons", label: "Coupons & Offers", icon: TicketPercent, group: "Commerce" },
     { id: "settings", label: "Shop Settings", icon: Settings, group: "Storefront" },
     { id: "domains", label: "Custom Domain", icon: Globe, group: "Storefront" },
+    { id: "campaigns", label: "WhatsApp Campaigns", icon: MessageCircle, group: "Storefront" },
     { id: "policies", label: "Shop Policies", icon: FileText, group: "Storefront" },
     { id: "transactions", label: "Transactions", icon: WalletCards, group: "Billing & Account" },
     { id: "payouts", label: "Payout Settings", icon: Wallet, group: "Billing & Account" },
@@ -5014,6 +5020,19 @@ export function SellerDashboard({
                     <SellerDomains />
                   </Deferred>
                 </>
+              )}
+
+              {tab === "campaigns" && (
+                <Deferred>
+                  <WhatsAppCampaignStudio
+                    shopName={shop?.name || "KINGSLEY COLLECTION"}
+                    storeUrl={storeUrl || "https://blackhole.co.ke"}
+                    whatsappNumber={shop?.contactPhone || shop?.whatsappNumber || ""}
+                    logoUrl={shop?.logoUrl || "/kingsley-logo.jpg"}
+                    products={products}
+                    onNotice={setNotice}
+                  />
+                </Deferred>
               )}
 
               {tab === "settings" && (

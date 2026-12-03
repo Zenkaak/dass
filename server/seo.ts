@@ -877,7 +877,7 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
         isPartOf: { '@id': `${homeUrl}#website` },
       });
     } else if (
-      ['cart', 'buyer-login', 'buyer-signup', 'account', 'profile', 'orders', 'wishlist', 'inbox', 'checkout', 'address-book', 'vouchers', 'reviews', 'notifications', 'my-reports', 'report-shop', 'assistant', 'search'].includes(
+      ['cart', 'buyer-login', 'buyer-signup', 'account', 'profile', 'orders', 'wishlist', 'inbox', 'checkout', 'address-book', 'vouchers', 'reviews', 'notifications', 'my-reports', 'report-shop', 'assistant', 'search', 'whatsapp-campaigns'].includes(
         firstSlug,
       )
     ) {
