@@ -276,7 +276,6 @@ export default async function handler(req:any,res:any){
             WHEN 'smartphones' THEN 'mobile phones'
             WHEN 'men''s fashion' THEN 'men''s clothing'
             WHEN 'women''s fashion' THEN 'women''s clothing'
-            WHEN 'kids'' fashion' THEN 'kids'' clothing & shoes'
             WHEN 'watches' THEN 'jewellery & accessories'
             WHEN 'all games' THEN 'video games'
             ELSE '__no_category_alias__' END
