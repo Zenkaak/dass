@@ -85,7 +85,9 @@ export default async function handler(req:any,res:any){
     return send(res,400,{error:'A valid shop slug is required'});
    }
    await ensureRuntimeSchema(sql);
-   const catalogRows=await sql`SELECT t.name AS shop_name,t.slug,p.id,p.sku,p.slug AS product_slug,p.name,LEFT(COALESCE(p.description,''),9999) AS description,p.price_minor,p.currency,p.stock_quantity,
+   let catalogRows:any[]=[];
+   for(let offset=0;offset<10000;offset+=500){
+    const batch=await sql`SELECT t.name AS shop_name,t.slug,p.id,p.sku,p.name,LEFT(COALESCE(p.description,''),1500) AS description,p.price_minor,p.currency,p.stock_quantity,
       ARRAY(SELECT CASE WHEN jsonb_typeof(img.value)='string' THEN img.value #>> '{}' ELSE COALESCE(img.value->>'url',img.value->>'src',img.value->>'publicUrl',img.value->>'public_url',img.value->>'key',img.value->>'path','') END
         FROM jsonb_array_elements(p.images) WITH ORDINALITY AS img(value,ordinality)
         WHERE COALESCE(CASE WHEN jsonb_typeof(img.value)='string' THEN img.value #>> '{}' ELSE COALESCE(img.value->>'url',img.value->>'src',img.value->>'publicUrl',img.value->>'public_url',img.value->>'key',img.value->>'path','') END,'')<>''
@@ -95,7 +97,11 @@ export default async function handler(req:any,res:any){
     WHERE t.slug=${catalogSlug} AND t.status IN ('trial','active') AND p.is_active=true
       AND p.product_type NOT IN ('digital','data_bundle') AND COALESCE(p.stock_quantity,0)>0
       AND jsonb_typeof(p.images)='array' AND jsonb_array_length(p.images)>0
-    ORDER BY p.created_at DESC`;
+    ORDER BY p.created_at DESC,p.id
+    LIMIT 500 OFFSET ${offset}`;
+    catalogRows.push(...batch);
+    if(batch.length<500)break;
+   }
    if(!catalogRows.length){
     res.setHeader('Cache-Control','no-store');
     return send(res,404,{error:'No eligible products found for this catalogue'});
