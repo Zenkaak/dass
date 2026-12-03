@@ -284,6 +284,7 @@ export default async function handler(req:any,res:any){
               WHEN lower(trim(selected.value))='iphones' THEN 'apple'
               WHEN lower(trim(selected.value)) LIKE '% phones' THEN regexp_replace(lower(trim(selected.value)), ' phones$', '')
               ELSE '__no_brand_match__' END
+            AND lower(trim(COALESCE(p.metadata->>'parent_category','')))='mobile phones'
             AND lower(COALESCE(p.name,'')) !~ '(lcd|digitizer|screen replacement|replacement screen|tempered glass|screen protector|phone case|back cover|phone cover|battery replacement|charging port|flex cable|repair part|spare part|phone holder|phone stand|phone charger|charging cable|camera lens)'
           )
       ))
