@@ -85,7 +85,12 @@ export default async function handler(req:any,res:any){
     return send(res,400,{error:'A valid shop slug is required'});
    }
    await ensureRuntimeSchema(sql);
-   const catalogRows=await sql`SELECT t.name AS shop_name,t.slug,p.id,p.sku,p.slug AS product_slug,p.name,p.description,p.price_minor,p.currency,p.stock_quantity,p.images,p.metadata,p.product_type
+   const catalogRows=await sql`SELECT t.name AS shop_name,t.slug,p.id,p.sku,p.slug AS product_slug,p.name,LEFT(COALESCE(p.description,''),9999) AS description,p.price_minor,p.currency,p.stock_quantity,
+      ARRAY(SELECT CASE WHEN jsonb_typeof(img.value)='string' THEN img.value #>> '{}' ELSE COALESCE(img.value->>'url',img.value->>'src',img.value->>'publicUrl',img.value->>'public_url',img.value->>'key',img.value->>'path','') END
+        FROM jsonb_array_elements(p.images) WITH ORDINALITY AS img(value,ordinality)
+        WHERE COALESCE(CASE WHEN jsonb_typeof(img.value)='string' THEN img.value #>> '{}' ELSE COALESCE(img.value->>'url',img.value->>'src',img.value->>'publicUrl',img.value->>'public_url',img.value->>'key',img.value->>'path','') END,'')<>''
+        ORDER BY img.ordinality LIMIT 5) AS images,
+      jsonb_build_object('category',p.metadata->>'category','condition',p.metadata->>'condition','brand',p.metadata->>'brand','specifications',jsonb_build_object('brand',p.metadata->'specifications'->>'brand')) AS metadata,p.product_type
     FROM public.tenants t JOIN public.products p ON p.tenant_id=t.id
     WHERE t.slug=${catalogSlug} AND t.status IN ('trial','active') AND p.is_active=true
       AND p.product_type NOT IN ('digital','data_bundle') AND COALESCE(p.stock_quantity,0)>0
