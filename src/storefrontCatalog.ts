@@ -53,7 +53,7 @@ export const storefrontCategories: StorefrontCategory[] = [
   {
     name: 'Babies & Kids',
     icon: '🧸',
-    subcategories: ['All Babies & Kids', 'Toys & Games', "Kids' Clothing & Shoes", 'Prams, Car Seats & Gear', 'Baby Care & Feeding', 'School Supplies'],
+    subcategories: ['All Babies & Kids', 'Toys & Games', "Kids' Clothing & Shoes", 'Prams, Car Seats & Gear', 'Baby Care & Feeding'],
   },
   {
     name: 'Sports, Music & Books',
