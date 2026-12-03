@@ -28,7 +28,7 @@ export const storefrontCategories: StorefrontCategory[] = [
   {
     name: 'Gaming',
     icon: '🎮',
-    subcategories: ['All Games', 'Video Game Consoles', 'Video Games', 'Controllers & Accessories', 'Gaming PCs & Setups'],
+    subcategories: ['All Games', 'Video Game Consoles', 'Controllers & Accessories', 'Gaming PCs & Setups'],
   },
   {
     name: 'Home Appliances',
@@ -38,7 +38,7 @@ export const storefrontCategories: StorefrontCategory[] = [
   {
     name: 'Furniture & Home',
     icon: '🛋️',
-    subcategories: ['All Furniture & Home', 'Sofas & Living Room', 'Beds & Mattresses', 'Tables, Chairs & Dining', 'Office Furniture', 'Wardrobes & Storage', 'Décor & Lighting', 'Kitchenware & Dining', 'Garden & Outdoor'],
+    subcategories: ['All Furniture & Home', 'Sofas & Living Room', 'Beds & Mattresses', 'Tables, Chairs & Dining', 'Wardrobes & Storage', 'Décor & Lighting', 'Kitchenware & Dining', 'Garden & Outdoor'],
   },
   {
     name: 'Fashion',
@@ -63,17 +63,12 @@ export const storefrontCategories: StorefrontCategory[] = [
   {
     name: 'Vehicles',
     icon: '🚗',
-    subcategories: ['All Vehicles', 'Cars', 'Motorcycles & Bodas', 'Trucks, Buses & Heavy Equipment', 'Spare Parts & Accessories'],
-  },
-  {
-    name: 'Property',
-    icon: '🏠',
-    subcategories: ['All Property', 'Houses for Rent', 'Houses for Sale', 'Land & Plots', 'Shops, Offices & Commercial', 'Short Stay & Airbnb'],
+    subcategories: ['All Vehicles', 'Cars', 'Motorcycles & Bodas', 'Spare Parts & Accessories'],
   },
   {
     name: 'Agriculture & Food',
     icon: '🌿',
-    subcategories: ['All Agriculture & Food', 'Livestock & Poultry', 'Farm Machinery & Tools', 'Seeds, Feeds & Fertilisers', 'Food & Produce'],
+    subcategories: ['All Agriculture & Food', 'Farm Machinery & Tools', 'Food & Produce'],
   },
   {
     name: 'Animals & Pets',
@@ -83,12 +78,7 @@ export const storefrontCategories: StorefrontCategory[] = [
   {
     name: 'Tools & Business Equipment',
     icon: '🔧',
-    subcategories: ['All Tools & Business Equipment', 'Power & Hand Tools', 'Building Materials', 'Electrical & Plumbing', 'Salon & Spa Equipment', 'Restaurant & Catering', 'Shop, Office & Printing', 'Medical Equipment'],
-  },
-  {
-    name: 'Services',
-    icon: '🧰',
-    subcategories: ['All Services', 'Repair & Technicians', 'Cleaning & Fumigation', 'Events, Catering & Photography', 'Moving & Transport', 'IT, Design & Business', 'Lessons & Tutoring'],
+    subcategories: ['All Tools & Business Equipment', 'Power & Hand Tools', 'Building Materials', 'Electrical & Plumbing', 'Shop, Office & Printing', 'Medical Equipment'],
   },
   {
     name: 'Other',
