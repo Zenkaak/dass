@@ -90,4 +90,9 @@ export const storefrontCategories: StorefrontCategory[] = [
     icon: '🧰',
     subcategories: ['All Services', 'Repair & Technicians', 'Cleaning & Fumigation', 'Events, Catering & Photography', 'Moving & Transport', 'IT, Design & Business', 'Lessons & Tutoring'],
   },
+  {
+    name: 'Other',
+    icon: '📦',
+    subcategories: ['All Other', 'Other'],
+  },
 ];
