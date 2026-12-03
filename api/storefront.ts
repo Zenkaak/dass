@@ -272,6 +272,14 @@ export default async function handler(req:any,res:any){
             SELECT 1 FROM unnest(string_to_array(COALESCE(p.metadata->>'category_path',''),'>')) AS path_part(value)
             WHERE lower(trim(path_part.value))=lower(trim(selected.value))
           )
+          OR lower(trim(COALESCE(p.metadata->>'category',''))) = CASE lower(trim(selected.value))
+            WHEN 'smartphones' THEN 'mobile phones'
+            WHEN 'men''s fashion' THEN 'men''s clothing'
+            WHEN 'women''s fashion' THEN 'women''s clothing'
+            WHEN 'kids'' fashion' THEN 'kids'' clothing & shoes'
+            WHEN 'watches' THEN 'jewellery & accessories'
+            WHEN 'all games' THEN 'video games'
+            ELSE '__no_category_alias__' END
           OR lower(trim(COALESCE(p.metadata->>'brand',p.metadata->'specifications'->>'brand',''))) = CASE
             WHEN lower(trim(selected.value))='iphones' THEN 'apple'
             WHEN lower(trim(selected.value)) LIKE '% phones' THEN regexp_replace(lower(trim(selected.value)), ' phones$', '')
