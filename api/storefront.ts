@@ -274,7 +274,8 @@ export default async function handler(req:any,res:any){
           )
           OR lower(trim(COALESCE(p.metadata->>'brand',p.metadata->'specifications'->>'brand',''))) = CASE
             WHEN lower(trim(selected.value))='iphones' THEN 'apple'
-            WHEN lower(trim(selected.value)) LIKE '% phones' THEN regexp_replace(lower(trim(selected.value)),' phones
+            WHEN lower(trim(selected.value)) LIKE '% phones' THEN regexp_replace(lower(trim(selected.value)), ' phones$', '')
+            ELSE '__no_brand_match__' END
       ))
       AND (cardinality(${requestedIds}::uuid[])=0 OR p.id=ANY(${requestedIds}::uuid[]))
       AND (${requestedProductKey}='' OR p.sku=${requestedProductKey} OR p.id::text=${requestedProductKey})
