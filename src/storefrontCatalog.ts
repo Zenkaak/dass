@@ -43,7 +43,7 @@ export const storefrontCategories: StorefrontCategory[] = [
   {
     name: 'Fashion',
     icon: '👟',
-    subcategories: ['All Fashion', "Men's Fashion", "Women's Fashion", "Kids' Fashion", "Men's Clothing", "Women's Clothing", 'Shoes & Sneakers', 'Bags', 'Watches', 'Jewellery & Accessories', 'Traditional & Wedding Wear'],
+    subcategories: ['All Fashion', "Men's Fashion", "Women's Fashion", "Kids' Fashion", "Men's Clothing", "Women's Clothing", 'Clothing', 'Shoes & Sneakers', 'Bags', 'Watches', 'Jewellery & Accessories', 'Traditional & Wedding Wear'],
   },
   {
     name: 'Health & Beauty',
