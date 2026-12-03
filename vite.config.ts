@@ -8,11 +8,18 @@ function dynamicHostSeoBuildCleanup() {
   return {
     name: 'dynamic-host-seo-cleanup',
     closeBundle() {
+      const distDir = path.resolve(process.cwd(), 'dist');
       for (const file of ['robots.txt', 'sitemap.xml']) {
-        const target = path.resolve(process.cwd(), 'dist', file);
+        const target = path.join(distDir, file);
         if (fs.existsSync(target)) {
           fs.rmSync(target, { force: true });
         }
+      }
+      const builtIndex = path.join(distDir, 'index.html');
+      const appShell = path.join(distDir, '_app_shell.html');
+      if (fs.existsSync(builtIndex)) {
+        fs.copyFileSync(builtIndex, appShell);
+        fs.rmSync(builtIndex, { force: true });
       }
     },
   };
@@ -29,7 +36,8 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        navigateFallback: null,
+        globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /^\/manifest-.*\.webmanifest/, /\/[^/?]+\.[^/]+$/],
         runtimeCaching: [

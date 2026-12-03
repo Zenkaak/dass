@@ -166,6 +166,7 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
   const basePath = input.isHostScoped ? '' : input.slug ? `/${encodeURIComponent(input.slug)}` : '';
   const homeUrl = `${origin}${basePath || '/'}`;
   const logoUrl = resolveHttpsLogo(origin, input.shopLogoUrl, isKingsley);
+  const faviconUrl = isKingsley ? `${origin}/kingsley-icon-192.png` : `${origin}/shop-logo.jpg?favicon=1`;
   const appleTouchUrl = isKingsley ? `${origin}/kingsley-icon-512.png` : logoUrl;
 
   if (isKingsley || isBlackhole) {
@@ -180,7 +181,7 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
   upsertMeta('meta[name="apple-mobile-web-app-title"]', { name: 'apple-mobile-web-app-title' }, brandName);
   upsertMeta('meta[property="og:site_name"]', { property: 'og:site_name' }, brandName);
   upsertMeta('meta[property="og:locale"]', { property: 'og:locale' }, 'en_KE');
-  upsertLink('icon', logoUrl, { type: 'image/jpeg' });
+  upsertLink('icon', faviconUrl, { type: 'image/png', sizes: '192x192' });
   upsertLink('apple-touch-icon', appleTouchUrl);
 
   const isPrivateBuyerRoute =
@@ -403,7 +404,16 @@ export function applyStorefrontSeo(input: StorefrontSeoInput): void {
       const route = categoryRoute(input.filter);
       canonicalUrl = route ? `${origin}${basePath}/${route}` : homeUrl;
       pageTitle = `${input.filter} - Best Price Online in Kenya | ${brandName}`;
-      pageDescription = `Shop ${input.filter} online at ${brandName} (${displayHost}). Compare prices, specs & fast Kenya delivery across ${input.totalProducts > 0 ? `${input.totalProducts.toLocaleString('en-KE')}+` : 'quality'} products.`;
+      const matchedParent = storefrontCategories.find((c) => c.name === input.filter);
+      const subList = matchedParent
+        ? matchedParent.subcategories.filter((s) => !s.startsWith('All ')).slice(0, 4).join(', ')
+        : '';
+      pageDescription = truncateAtWord(
+        subList
+          ? `Shop ${input.filter} including ${subList} at ${brandName} (${displayHost}). Great prices & fast delivery across Kenya.`
+          : `Shop ${input.filter} online at ${brandName} (${displayHost}). Compare prices, specs & fast Kenya delivery across ${input.totalProducts > 0 ? `${input.totalProducts.toLocaleString('en-KE')}+` : 'quality'} products.`,
+        158,
+      );
       pageKeywords = `${input.filter}, ${input.filter} Kenya, buy ${input.filter} online, ${brandName}, ${displayHost}`;
 
       const listItems = input.products.slice(0, 12).map((p, idx) => ({

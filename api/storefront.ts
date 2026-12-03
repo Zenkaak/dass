@@ -67,7 +67,7 @@ function productOut(p:any,includeMetadata=false){
 export default async function handler(req:any,res:any){
  res.setHeader('Vary','Host');
  const seoMode=String(req.query?.seo||'').toLowerCase().trim();
- if(req.method==='GET'&&seoMode){
+ if((req.method==='GET'||req.method==='HEAD')&&seoMode){
   if(seoMode==='robots')return handleSeoRobots(req,res);
   if(seoMode==='sitemap')return handleSeoSitemap(req,res,'index');
   if(seoMode==='sitemap-categories')return handleSeoSitemap(req,res,'categories');
@@ -75,7 +75,7 @@ export default async function handler(req:any,res:any){
   if(seoMode==='logo')return handleSeoShopLogo(req,res);
   if(seoMode==='html')return handleSeoHtmlRequest(req,res);
  }
- if(req.method!=='GET'){res.setHeader('Allow','GET');return send(res,405,{error:'Method not allowed'});}
+ if(req.method!=='GET'&&req.method!=='HEAD'){res.setHeader('Allow','GET, HEAD');return send(res,405,{error:'Method not allowed'});}
  try{
   const sql=db();
   if(String(req.query?.catalog||'')==='1'){

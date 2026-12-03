@@ -71,9 +71,14 @@
       var bareHost = host.replace(/^www\./, '');
       var canonicalOrigin = bareHost === 'blackhole.co.ke' ? 'https://blackhole.co.ke' : location.origin;
       var canonicalLink = document.querySelector('link[rel="canonical"]');
-      if (canonicalLink) canonicalLink.setAttribute('href', canonicalOrigin + location.pathname);
+      if (canonicalLink && /dasmarket\.co\.ke/i.test(canonicalLink.getAttribute('href') || '')) {
+        canonicalLink.setAttribute('href', canonicalOrigin + location.pathname);
+      }
       var ogUrl = document.querySelector('meta[property="og:url"]');
-      if (ogUrl) ogUrl.setAttribute('content', canonicalOrigin + location.pathname);
+      if (ogUrl && /dasmarket\.co\.ke/i.test(ogUrl.getAttribute('content') || '')) {
+        ogUrl.setAttribute('content', canonicalOrigin + location.pathname);
+      }
+      var hasPlatformPlaceholderTitle = /dasmarket/i.test(document.title || '');
       if (bareHost === 'blackhole.co.ke') {
         var ogSite = document.querySelector('meta[property="og:site_name"]');
         var appMeta = document.querySelector('meta[name="application-name"]');
@@ -81,7 +86,12 @@
         if (ogSite) ogSite.setAttribute('content', 'KINGSLEY COLLECTION');
         if (appMeta) appMeta.setAttribute('content', 'KINGSLEY COLLECTION');
         if (appleMeta) appleMeta.setAttribute('content', 'KINGSLEY COLLECTION');
-        if (!window.__dasmarketSeoActive) {
+        var iconLinkEarly = document.querySelector('link[rel="icon"]');
+        if (iconLinkEarly) {
+          iconLinkEarly.setAttribute('type', 'image/png');
+          iconLinkEarly.setAttribute('href', '/kingsley-icon-192.png');
+        }
+        if (!window.__dasmarketSeoActive && hasPlatformPlaceholderTitle) {
           document.title = 'KINGSLEY COLLECTION | Online Shopping for Electronics, Fashion, Phones & Home';
         }
       }
@@ -102,10 +112,13 @@
           if (isKingsleyHost) {
             var iconEl = document.querySelector('link[rel="icon"]');
             var appleEl = document.querySelector('link[rel="apple-touch-icon"]');
-            if (iconEl) iconEl.setAttribute('href', '/kingsley-logo.jpg');
+            if (iconEl) {
+              iconEl.setAttribute('type', 'image/png');
+              iconEl.setAttribute('href', '/kingsley-icon-192.png');
+            }
             if (appleEl) appleEl.setAttribute('href', '/kingsley-icon-512.png');
           }
-          if (!window.__dasmarketSeoActive) {
+          if (!window.__dasmarketSeoActive && /dasmarket/i.test(document.title || '')) {
             document.title = appName + ' | Online Shopping for Electronics, Fashion, Phones & Home';
           }
         })

@@ -1,9 +1,22 @@
 {
   "functions": {
     "api/storefront.ts": {
-      "includeFiles": "dist/index.html"
+      "includeFiles": "dist/_app_shell.html"
     }
   },
+  "redirects": [
+    {
+      "source": "/:path(create-online-store|ecommerce-platform|sell-online-with-mpesa|custom-domain-online-store|online-store-management)/?",
+      "has": [
+        {
+          "type": "host",
+          "value": "(www\\.)?blackhole\\.co\\.ke"
+        }
+      ],
+      "destination": "/",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/ai",
@@ -42,28 +55,20 @@
       "destination": "/api/storefront?seo=logo"
     },
     {
+      "source": "/favicon.ico",
+      "destination": "/api/storefront?seo=logo&favicon=1"
+    },
+    {
       "source": "/",
-      "has": [
-        {
-          "type": "host",
-          "value": "[a-z0-9-]+\\.dasmarket\\.co\\.ke|(www\\.)?blackhole\\.co\\.ke"
-        }
-      ],
-      "missing": [
-        {
-          "type": "host",
-          "value": "(www|app|mambu)\\.dasmarket\\.co\\.ke"
-        }
-      ],
       "destination": "/api/storefront?seo=html&path=/"
     },
     {
-      "source": "/((?!api/|assets/|boot\\.js|seo-pages\\.css|icon\\.svg|apple-touch-icon\\.png|pwa-|manifest|sw\\.js|workbox-|create-online-store|ecommerce-platform|sell-online-with-mpesa|custom-domain-online-store|online-store-management|contact|terms|privacy).+)",
+      "source": "/((?!api/|assets/|boot\\.js|seo-pages\\.css|icon\\.svg|apple-touch-icon\\.png|kingsley-logo\\.jpg|kingsley-icon-|favicon\\.ico|pwa-|manifest|sw\\.js|workbox-|create-online-store|ecommerce-platform|sell-online-with-mpesa|custom-domain-online-store|online-store-management|contact|terms|privacy).+)",
       "destination": "/api/storefront?seo=html&path=/$1"
     },
     {
       "source": "/((?!api/|assets/).*)",
-      "destination": "/index.html"
+      "destination": "/_app_shell.html"
     }
   ],
   "crons": [

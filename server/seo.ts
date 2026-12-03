@@ -84,6 +84,15 @@ function categorySlug(value: string): string {
     .replace(/^-|-$/g, '');
 }
 
+function looseCategorySlug(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/'/g, '')
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
 function categoryRoute(value: string): string {
   const parent = storefrontCategories.find(
     (c) => c.name === value || c.subcategories.includes(value),
@@ -302,6 +311,11 @@ export async function handleSeoRobots(req: any, res: any): Promise<void> {
         'Disallow: /wishlist',
         'Disallow: /address-book',
         'Disallow: /my-reports',
+        'Disallow: /create-online-store',
+        'Disallow: /ecommerce-platform',
+        'Disallow: /sell-online-with-mpesa',
+        'Disallow: /custom-domain-online-store',
+        'Disallow: /online-store-management',
         '',
         `Sitemap: ${origin}/sitemap.xml`,
         '',
@@ -466,33 +480,56 @@ export async function handleSeoSitemap(
 
 export async function handleSeoShopLogo(req: any, res: any): Promise<void> {
   const host = getRequestHost(req);
-  const explicitSlug = String(req?.query?.slug || '').toLowerCase().trim() || 'kingsley';
-  const ctx = await resolveTenantSeoContext(host, explicitSlug).catch(() => null);
+  const explicitSlug = String(req?.query?.slug || '').toLowerCase().trim();
+  const isFaviconReq = String(req?.query?.favicon || '') === '1' || String(req?.url || '').includes('favicon.ico');
+  const ctx = await resolveTenantSeoContext(host, explicitSlug || (host.replace(/^www\./, '') === 'blackhole.co.ke' ? 'kingsley' : '')).catch(() => null);
   const dataUrl = ctx?.logoUrl || '';
   const match = dataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/i);
+
+  const sendFile = async (filePath: string, contentType: string) => {
+    const buf = await fs.readFile(filePath);
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
+    if (String(req?.method || 'GET').toUpperCase() === 'HEAD') {
+      res.setHeader('Content-Length', String(buf.length));
+      res.status(200).end();
+      return;
+    }
+    res.status(200).send(buf);
+  };
+
+  if (ctx?.isKingsley || dataUrl === '/kingsley-logo.jpg' || host.replace(/^www\./, '') === 'blackhole.co.ke') {
+    const candidates = isFaviconReq
+      ? [
+          path.resolve(process.cwd(), 'public/kingsley-icon-192.png'),
+          path.resolve(process.cwd(), 'dist/kingsley-icon-192.png'),
+          path.resolve(process.cwd(), 'public/kingsley-logo.jpg'),
+          path.resolve(process.cwd(), 'dist/kingsley-logo.jpg'),
+        ]
+      : [
+          path.resolve(process.cwd(), 'public/kingsley-logo.jpg'),
+          path.resolve(process.cwd(), 'dist/kingsley-logo.jpg'),
+        ];
+    for (const candidate of candidates) {
+      if (existsSync(candidate)) {
+        await sendFile(candidate, candidate.endsWith('.png') ? 'image/png' : 'image/jpeg');
+        return;
+      }
+    }
+  }
 
   if (match) {
     const contentType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
     const buf = Buffer.from(match[2], 'base64');
     res.setHeader('Content-Type', contentType);
     res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
+    if (String(req?.method || 'GET').toUpperCase() === 'HEAD') {
+      res.setHeader('Content-Length', String(buf.length));
+      res.status(200).end();
+      return;
+    }
     res.status(200).send(buf);
     return;
-  }
-
-  if (ctx?.isKingsley || dataUrl === '/kingsley-logo.jpg' || host.replace(/^www\./, '') === 'blackhole.co.ke') {
-    for (const candidate of [
-      path.resolve(process.cwd(), 'public/kingsley-logo.jpg'),
-      path.resolve(process.cwd(), 'dist/kingsley-logo.jpg'),
-    ]) {
-      if (existsSync(candidate)) {
-        const buf = await fs.readFile(candidate);
-        res.setHeader('Content-Type', 'image/jpeg');
-        res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
-        res.status(200).send(buf);
-        return;
-      }
-    }
   }
 
   if (/^https?:\/\//i.test(dataUrl)) {
@@ -501,14 +538,13 @@ export async function handleSeoShopLogo(req: any, res: any): Promise<void> {
   }
 
   for (const candidate of [
+    path.resolve(process.cwd(), isFaviconReq ? 'public/pwa-192x192.png' : 'public/apple-touch-icon.png'),
+    path.resolve(process.cwd(), isFaviconReq ? 'dist/pwa-192x192.png' : 'dist/apple-touch-icon.png'),
     path.resolve(process.cwd(), 'public/apple-touch-icon.png'),
     path.resolve(process.cwd(), 'dist/apple-touch-icon.png'),
   ]) {
     if (existsSync(candidate)) {
-      const buf = await fs.readFile(candidate);
-      res.setHeader('Content-Type', 'image/png');
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      res.status(200).send(buf);
+      await sendFile(candidate, 'image/png');
       return;
     }
   }
@@ -547,6 +583,9 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
     : ctx.isKingsley
       ? `${origin}/kingsley-logo.jpg`
       : `${origin}/shop-logo.jpg${isCustom || Boolean(tenantSub) ? '' : `?slug=${encodeURIComponent(ctx.slug)}`}`;
+  const faviconUrl = ctx.isKingsley
+    ? `${origin}/kingsley-icon-192.png`
+    : `${origin}/shop-logo.jpg?favicon=1${isCustom || Boolean(tenantSub) ? '' : `&slug=${encodeURIComponent(ctx.slug)}`}`;
   const appleTouchIconUrl = ctx.isKingsley ? `${origin}/kingsley-icon-512.png` : logoUrl;
 
   let pageTitle = `${ctx.name} | Online Shopping for Electronics, Fashion, Phones & Home`;
@@ -564,7 +603,11 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
   let ogType = 'website';
   let ogImage = logoUrl;
   let robotsContent = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
-  let fallbackBodyHtml = `<main id="seo-fallback"><header><strong>${escapeHtmlAttr(ctx.name)}</strong></header><section><h1>${escapeHtmlAttr(ctx.name)} — Online Shopping in Kenya</h1><p>${escapeHtmlAttr(pageDescription)}</p></section></main>`;
+  const categoryNavHtml = storefrontCategories
+    .slice(0, 12)
+    .map((c) => `<li><a href="${escapeHtmlAttr(`${basePath}/${categorySlug(c.name)}`)}">${escapeHtmlAttr(c.name)}</a></li>`)
+    .join('');
+  let fallbackBodyHtml = `<main id="seo-fallback"><header><strong>${escapeHtmlAttr(ctx.name)}</strong><nav aria-label="Categories"><ul>${categoryNavHtml}</ul></nav></header><section><h1>${escapeHtmlAttr(ctx.name)} — Online Shopping in Kenya</h1><p>${escapeHtmlAttr(pageDescription)}</p></section></main>`;
 
   const graph: Array<Record<string, any>> = [
     {
@@ -602,9 +645,13 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
     },
   ];
 
-  // Deep-linked product page (/cat/subcat/sku)
-  if (routeSegments.length >= 3 && hasDatabaseConfig()) {
-    const productKey = decodeURIComponent(routeSegments[routeSegments.length - 1]);
+  const querySearch = String(req?.query?.search || '').trim();
+  const queryCategory = String(req?.query?.category || '').trim();
+  const queryProduct = String(req?.query?.product || '').trim();
+
+  // Deep-linked product page (/cat/subcat/sku) or ?product=sku
+  if ((routeSegments.length >= 3 || Boolean(queryProduct)) && hasDatabaseConfig()) {
+    const productKey = decodeURIComponent(queryProduct || routeSegments[routeSegments.length - 1]);
     try {
       const sql = getDb();
       const prodRows = await sql`
@@ -757,18 +804,70 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
     } catch {
       // Fallback to store metadata
     }
-  } else if (routeSegments.length >= 1) {
-    const parent = storefrontCategories.find((c) => categorySlug(c.name) === routeSegments[0]);
-    if (parent) {
-      const sub = routeSegments[1]
-        ? parent.subcategories.find((s) => categorySlug(s) === routeSegments[1])
-        : undefined;
-      const catName = sub || parent.name;
+  } else if (querySearch) {
+    const cleanQ = truncateAtWord(querySearch, 45);
+    pageTitle = `Search "${cleanQ}" in Kenya | ${ctx.name}`;
+    pageDescription = `Browse results for "${cleanQ}" at ${ctx.name} (${displayHost}). Compare prices & order online in Kenya.`;
+    canonicalUrl = homeUrl;
+    robotsContent = 'noindex, follow';
+  } else if (queryCategory || routeSegments.length >= 1) {
+    const firstSlug = (routeSegments[0] || '').toLowerCase();
+    const secondSlug = (routeSegments[1] || '').toLowerCase();
+    const parent = queryCategory
+      ? storefrontCategories.find(
+          (c) =>
+            c.name.toLowerCase() === queryCategory.toLowerCase() ||
+            c.subcategories.some((s) => s.toLowerCase() === queryCategory.toLowerCase()),
+        )
+      : storefrontCategories.find((c) => categorySlug(c.name) === firstSlug || looseCategorySlug(c.name) === firstSlug);
+    const directSub = !parent && firstSlug
+      ? storefrontCategories
+          .flatMap((c) => c.subcategories)
+          .find((s) => categorySlug(s) === firstSlug || looseCategorySlug(s) === firstSlug)
+      : undefined;
+
+    if (parent || directSub) {
+      const sub = parent && secondSlug
+        ? parent.subcategories.find((s) => categorySlug(s) === secondSlug || looseCategorySlug(s) === secondSlug)
+        : queryCategory && parent && queryCategory.toLowerCase() !== parent.name.toLowerCase()
+          ? parent.subcategories.find((s) => s.toLowerCase() === queryCategory.toLowerCase())
+          : directSub;
+      const catName = sub || parent?.name || directSub || 'Products';
       const catPath = categoryRoute(catName);
       canonicalUrl = catPath ? `${origin}${basePath}/${catPath}` : homeUrl;
       pageTitle = `${catName} - Best Price Online in Kenya | ${ctx.name}`;
-      pageDescription = `Shop ${catName} online at ${ctx.name} (${displayHost}). Browse quality products at great prices with fast delivery in Kenya.`;
+      const subHighlights = parent
+        ? parent.subcategories.filter((s) => !s.startsWith('All ')).slice(0, 4).join(', ')
+        : '';
+      pageDescription = truncateAtWord(
+        subHighlights && !sub
+          ? `Shop ${catName} including ${subHighlights} at ${ctx.name} (${displayHost}). Great prices & fast delivery across Kenya.`
+          : `Shop ${catName} online at ${ctx.name} (${displayHost}). Browse quality products at great prices with fast delivery in Kenya.`,
+        158,
+      );
       pageKeywords = `${catName}, ${catName} Kenya, buy ${catName} online, ${ctx.name}, ${displayHost}`;
+      fallbackBodyHtml = `<main id="seo-fallback"><header><strong>${escapeHtmlAttr(ctx.name)}</strong></header><section><h1>${escapeHtmlAttr(catName)}</h1><p>${escapeHtmlAttr(pageDescription)}</p></section></main>`;
+      graph.push({
+        '@type': 'CollectionPage',
+        '@id': `${canonicalUrl}#collection`,
+        url: canonicalUrl,
+        name: pageTitle,
+        description: pageDescription,
+        isPartOf: { '@id': `${homeUrl}#website` },
+      });
+    } else if (firstSlug === 'collection' && routeSegments[1]) {
+      const colKey = secondSlug;
+      const colTitle =
+        colKey === 'featured-products' || colKey === 'featured'
+          ? 'Featured Products'
+          : colKey === 'top-picks'
+            ? 'Top Picks'
+            : 'All Products';
+      canonicalUrl = `${origin}${basePath}/collection/${encodeURIComponent(routeSegments[1])}`;
+      pageTitle = `${colTitle} - Best Price Online in Kenya | ${ctx.name}`;
+      pageDescription = `Explore ${colTitle} at ${ctx.name} (${displayHost}). Handpicked electronics, fashion, phones & home deals in Kenya.`;
+      pageKeywords = `${colTitle}, ${ctx.name}, ${displayHost}, online shopping Kenya`;
+      fallbackBodyHtml = `<main id="seo-fallback"><header><strong>${escapeHtmlAttr(ctx.name)}</strong></header><section><h1>${escapeHtmlAttr(colTitle)}</h1><p>${escapeHtmlAttr(pageDescription)}</p></section></main>`;
       graph.push({
         '@type': 'CollectionPage',
         '@id': `${canonicalUrl}#collection`,
@@ -778,12 +877,34 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
         isPartOf: { '@id': `${homeUrl}#website` },
       });
     } else if (
-      ['cart', 'buyer-login', 'buyer-signup', 'account', 'orders', 'wishlist', 'inbox', 'checkout'].includes(
-        routeSegments[0].toLowerCase(),
+      ['cart', 'buyer-login', 'buyer-signup', 'account', 'profile', 'orders', 'wishlist', 'inbox', 'checkout', 'address-book', 'vouchers', 'reviews', 'notifications', 'my-reports', 'report-shop', 'assistant', 'search'].includes(
+        firstSlug,
       )
     ) {
+      const routeLabels: Record<string, string> = {
+        cart: 'Shopping Cart',
+        'buyer-login': 'Sign In',
+        'buyer-signup': 'Create Account',
+        account: 'My Account',
+        orders: 'My Orders',
+        wishlist: 'Saved Items',
+        inbox: 'Inbox',
+        checkout: 'Checkout',
+        search: 'Search Catalogue',
+      };
+      const label = routeLabels[firstSlug] || 'Store Account';
+      pageTitle = `${label} | ${ctx.name}`;
+      pageDescription = `${label} on ${ctx.name} (${displayHost}).`;
       robotsContent = 'noindex, follow';
       canonicalUrl = `${origin}${cleanPath}`;
+    } else {
+      const humanTitle = routeSegments
+        .map((s) => decodeURIComponent(s).replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
+        .join(' — ');
+      canonicalUrl = `${origin}${cleanPath}`;
+      pageTitle = `${humanTitle} | ${ctx.name}`;
+      pageDescription = `Explore ${humanTitle} at ${ctx.name} (${displayHost}). Shop online across Kenya with fast delivery.`;
+      fallbackBodyHtml = `<main id="seo-fallback"><header><strong>${escapeHtmlAttr(ctx.name)}</strong></header><section><h1>${escapeHtmlAttr(humanTitle)}</h1><p>${escapeHtmlAttr(pageDescription)}</p></section></main>`;
     }
   } else {
     graph.push({
@@ -805,7 +926,7 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
   const safeCanonical = escapeHtmlAttr(canonicalUrl);
   const safeBrand = escapeHtmlAttr(ctx.name);
   const safeImage = escapeHtmlAttr(ogImage);
-  const safeLogo = escapeHtmlAttr(logoUrl);
+  const safeFavicon = escapeHtmlAttr(faviconUrl);
   const safeAppleTouch = escapeHtmlAttr(appleTouchIconUrl);
   const safeRobots = escapeHtmlAttr(robotsContent);
 
@@ -840,7 +961,7 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
   );
   html = html.replace(
     /<link\s+rel=["']icon["'][^>]*>/i,
-    `<link rel="icon" type="image/jpeg" href="${safeLogo}" />`,
+    `<link rel="icon" type="image/png" sizes="192x192" href="${safeFavicon}" />\n    <link rel="shortcut icon" type="image/png" href="${safeFavicon}" />`,
   );
   html = html.replace(
     /<link\s+rel=["']apple-touch-icon["'][^>]*>/i,
@@ -915,6 +1036,7 @@ export async function applyServerSeoToHtml(rawHtml: string, req: any): Promise<s
 
 export async function handleSeoHtmlRequest(req: any, res: any): Promise<void> {
   const candidates = [
+    path.resolve(process.cwd(), 'dist/_app_shell.html'),
     path.resolve(process.cwd(), 'dist/index.html'),
     path.resolve(process.cwd(), 'index.html'),
   ];
@@ -934,5 +1056,9 @@ export async function handleSeoHtmlRequest(req: any, res: any): Promise<void> {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
   res.setHeader('Vary', 'Host');
+  if (String(req?.method || 'GET').toUpperCase() === 'HEAD') {
+    res.status(200).end();
+    return;
+  }
   res.status(200).send(html);
 }

@@ -288,6 +288,10 @@ async function startServer() {
     wrap((r, s) => handleSeoSitemap(r, s, 'products'))(req, res, next),
   );
   app.get('/shop-logo.jpg', wrap(handleSeoShopLogo));
+  app.get('/favicon.ico', (req, res, next) => {
+    (req.query as any).favicon = '1';
+    return wrap(handleSeoShopLogo)(req, res, next);
+  });
 
   async function customizePwaHtml(rawHtml: string, req: express.Request): Promise<string> {
     const host = getRequestHost(req);
@@ -396,10 +400,13 @@ async function startServer() {
       },
     }));
     app.use(async (req, res, next) => {
-      if (req.method !== 'GET') return next();
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       try {
         if (!prodTemplateCache) {
-          prodTemplateCache = await fs.readFile(path.join(distDir, 'index.html'), 'utf-8');
+          const shellPath = existsSync(path.join(distDir, '_app_shell.html'))
+            ? path.join(distDir, '_app_shell.html')
+            : path.join(distDir, 'index.html');
+          prodTemplateCache = await fs.readFile(shellPath, 'utf-8');
         }
         const html = await customizePwaHtml(prodTemplateCache, req);
         res.setHeader('Cache-Control', 'no-cache');
