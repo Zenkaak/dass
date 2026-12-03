@@ -78,6 +78,46 @@ export default async function handler(req:any,res:any){
  if(req.method!=='GET'){res.setHeader('Allow','GET');return send(res,405,{error:'Method not allowed'});}
  try{
   const sql=db();
+  if(String(req.query?.catalog||'')==='1'){
+   const catalogSlug=String(req.query?.slug||'').toLowerCase().trim();
+   if(!catalogSlug||! /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/.test(catalogSlug)){
+    res.setHeader('Cache-Control','no-store');
+    return send(res,400,{error:'A valid shop slug is required'});
+   }
+   await ensureRuntimeSchema(sql);
+   const catalogRows=await sql`SELECT t.name AS shop_name,t.slug,p.id,p.sku,p.slug AS product_slug,p.name,p.description,p.price_minor,p.currency,p.stock_quantity,p.images,p.metadata,p.product_type
+    FROM public.tenants t JOIN public.products p ON p.tenant_id=t.id
+    WHERE t.slug=${catalogSlug} AND t.status IN ('trial','active') AND p.is_active=true
+      AND p.product_type NOT IN ('digital','data_bundle') AND COALESCE(p.stock_quantity,0)>0
+      AND jsonb_typeof(p.images)='array' AND jsonb_array_length(p.images)>0
+    ORDER BY p.created_at DESC`;
+   if(!catalogRows.length){
+    res.setHeader('Cache-Control','no-store');
+    return send(res,404,{error:'No eligible products found for this catalogue'});
+   }
+   const csvCell=(value:any)=>'"'+String(value??'').replace(/\r?\n/g,' ').replace(/"/g,'""')+'"';
+   const headers=['id','title','description','availability','condition','link','image_link','brand','price','google_product_category','fb_product_category','quantity','additional_image_link'];
+   const lines=[headers.join(',')];
+   for(const p of catalogRows){
+    const rawImages=Array.isArray(p.images)?p.images:[];
+    const images=rawImages.map((item:any)=>resolveMediaUrl(typeof item==='string'?item:String(item?.url||item?.src||item?.publicUrl||item?.public_url||item?.key||item?.path||''))).filter((u:string)=>/^https?:\/\//i.test(u));
+    if(!images.length)continue;
+    const sku=String(p.sku||p.id);
+    const category=String(p.metadata?.category||'').toLowerCase();
+    const fbCategory=/shoe|sneaker|sandal|footwear/.test(category)?'Apparel & Accessories > Shoes':/dress|shirt|clothing|women|men|trouser|jean|top|fashion/.test(category)?'Apparel & Accessories > Clothing':'';
+    const condition=String(p.metadata?.condition||'new').toLowerCase()==='used'?'used':'new';
+    const price=(Number(p.price_minor||0)/100).toFixed(2)+' '+String(p.currency||'KES').toUpperCase();
+    const productUrl='https://blackhole.co.ke/products/products/'+encodeURIComponent(sku);
+    const brand=String(p.metadata?.brand||p.metadata?.specifications?.brand||p.shop_name||'Kingsley Collection').trim().slice(0,100);
+    const values=[sku,String(p.name||'').slice(0,200),String(p.description||p.name||'').slice(0,9999),Number(p.stock_quantity)>0?'in stock':'out of stock',condition,productUrl,images[0],brand,price,'',fbCategory,Math.max(1,Number(p.stock_quantity)||1),images.slice(1,10).join(',')];
+    lines.push(values.map(csvCell).join(','));
+   }
+   res.setHeader('Content-Type','text/csv; charset=utf-8');
+   res.setHeader('Content-Disposition','inline; filename="'+catalogSlug+'-meta-catalog.csv"');
+   res.setHeader('Cache-Control','public, max-age=300, s-maxage=300, stale-while-revalidate=600');
+   res.setHeader('X-Catalog-Product-Count',String(lines.length-1));
+   return res.status(200).send(lines.join('\\n')+'\\n');
+  }
   let slug=String(req.query?.slug||'').toLowerCase().trim();
   const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim().split(':')[0].toLowerCase();
   const bareHost=host.replace(/^www\./,'');
