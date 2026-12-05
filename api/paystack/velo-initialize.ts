@@ -64,10 +64,12 @@ export default async function handler(req: any, res: any) {
   const reference = String(body.reference || '');
   const email = String(body.email || '').trim().toLowerCase();
   const amount = Number(body.amountMinor);
+  const superLikesCount = Number(body.superLikesCount ?? 3);
+  const superLikeAmounts: Record<number, number> = { 3: 130000, 15: 510000, 30: 780000 };
   const paymentMethod = String(body.paymentMethod || 'card').toLowerCase();
   const phone = normalizeKenyanPhone(body.phoneNumber);
   const isSuperLikes = tier === 'super_likes' && durationDays === 7
-    && amount === 130000 && /^VELO_SUPER_[a-f0-9]{32}$/i.test(reference);
+    && superLikeAmounts[superLikesCount] === amount && /^VELO_SUPER_[a-f0-9]{32}$/i.test(reference);
   const isMembership = ['plus', 'gold', 'platinum'].includes(tier)
     && [7, 30, 180].includes(durationDays)
     && /^VELO_[a-f0-9]{32}$/i.test(reference)
@@ -100,7 +102,7 @@ export default async function handler(req: any, res: any) {
           reference,
           channels: ['card'],
           callback_url: 'https://velorr.vercel.app/payments/return',
-          metadata: { app: 'VELO', tier, product_type: isSuperLikes ? 'super_likes' : 'membership', pack_count: isSuperLikes ? 3 : undefined, duration_days: durationDays, payment_method: 'card' },
+          metadata: { app: 'VELO', tier, product_type: isSuperLikes ? 'super_likes' : 'membership', pack_count: isSuperLikes ? superLikesCount : undefined, duration_days: durationDays, payment_method: 'card' },
         }),
         signal: AbortSignal.timeout(15000),
       });
