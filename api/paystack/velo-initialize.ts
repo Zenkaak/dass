@@ -28,7 +28,7 @@ export default async function handler(req: any, res: any) {
 
   if (req.method === 'GET') {
     const reference = String(req.query?.reference || '');
-    if (!/^VELO_[a-f0-9]{32}$/i.test(reference)) {
+    if (!/^VELO_(?:[a-f0-9]{32}|SUPER_[a-f0-9]{32})$/i.test(reference)) {
       return res.status(400).json({ error: 'Invalid VELO payment reference.' });
     }
     try {
@@ -59,19 +59,22 @@ export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const body = req.body || {};
-  const tier = body.tier as keyof typeof PLANS;
+  const tier = String(body.tier || '');
   const durationDays = Number(body.durationDays) as 7 | 30 | 180;
   const reference = String(body.reference || '');
   const email = String(body.email || '').trim().toLowerCase();
   const amount = Number(body.amountMinor);
   const paymentMethod = String(body.paymentMethod || 'card').toLowerCase();
   const phone = normalizeKenyanPhone(body.phoneNumber);
+  const isSuperLikes = tier === 'super_likes' && durationDays === 7
+    && amount === 130000 && /^VELO_SUPER_[a-f0-9]{32}$/i.test(reference);
+  const isMembership = ['plus', 'gold', 'platinum'].includes(tier)
+    && [7, 30, 180].includes(durationDays)
+    && /^VELO_[a-f0-9]{32}$/i.test(reference)
+    && PLANS[tier as keyof typeof PLANS]?.[durationDays] === amount;
   if (
     !/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(email) ||
-    !/^VELO_[a-f0-9]{32}$/i.test(reference) ||
-    !Object.prototype.hasOwnProperty.call(PLANS, tier) ||
-    ![7, 30, 180].includes(durationDays) ||
-    PLANS[tier]?.[durationDays as 7 | 30 | 180] !== amount ||
+    (!isSuperLikes && !isMembership) ||
     !['card', 'airtel', 'pesalink'].includes(paymentMethod)
   ) {
     return res.status(400).json({ error: 'Invalid VELO checkout request.' });
@@ -97,7 +100,7 @@ export default async function handler(req: any, res: any) {
           reference,
           channels: ['card'],
           callback_url: 'https://velorr.vercel.app/payments/return',
-          metadata: { app: 'VELO', tier, duration_days: durationDays, payment_method: 'card' },
+          metadata: { app: 'VELO', tier, product_type: isSuperLikes ? 'super_likes' : 'membership', pack_count: isSuperLikes ? 3 : undefined, duration_days: durationDays, payment_method: 'card' },
         }),
         signal: AbortSignal.timeout(15000),
       });
@@ -118,7 +121,7 @@ export default async function handler(req: any, res: any) {
       amount,
       currency: 'KES',
       reference,
-      metadata: { app: 'VELO', tier, duration_days: durationDays, payment_method: paymentMethod },
+      metadata: { app: 'VELO', tier, product_type: isSuperLikes ? 'super_likes' : 'membership', pack_count: isSuperLikes ? 3 : undefined, duration_days: durationDays, payment_method: paymentMethod },
     };
     if (paymentMethod === 'airtel') {
       chargeBody.mobile_money = { phone, provider: 'atl' };
