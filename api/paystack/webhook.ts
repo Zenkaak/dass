@@ -64,7 +64,8 @@ export default async function handler(req:any,res:any){
   logPaymentCallbackFailure({provider:'paystack',stage:'webhook',httpStatus:400,reason:'invalid_json',error:err,severity:'warn'});
   return send(res,400,{error:'Invalid JSON'});
  }
- const eventName=String(event?.event||'').trim();
+ const providerEvent=String(event?.event||'').trim();
+ const eventName=providerEvent==='bank.transfer.rejected'?'charge.failed':providerEvent;
  if(eventName!=='charge.success'&&eventName!=='charge.failed')return res.status(200).json({received:true,ignored:true});
  const data=event.data||{},reference=String(data.reference||'').trim();
  if(!reference){
