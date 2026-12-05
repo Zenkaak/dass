@@ -163,11 +163,12 @@ export default async function handler(req: any, res: any) {
       paymentMethod,
       reference,
       status: data.status || 'pending',
-      bankName: transfer.bank_name || data.bank || 'PesaLink',
+      bankName: transfer.bank_name || data.bank?.name || data.bank?.bank_name || (typeof data.bank === 'string' ? data.bank : '') || 'PesaLink',
       accountName: transfer.account_name || data.account_name || '',
       accountNumber: transfer.account_number || data.account_number || '',
+      transactionReference: data.transaction_reference || reference,
       accountExpiresAt: transfer.account_expires_at || data.account_expires_at || null,
-      instructions: data.display_text || 'Send the exact amount to the temporary account number and use the transaction reference as the payment narration.',
+      instructions: data.display_text || 'Send the exact amount to the temporary account number and use the transaction reference shown below as the payment narration.',
     });
   } catch (error: any) {
     console.error('[VELO Paystack initialize]', String(error?.message || error).slice(0, 180));
