@@ -2,6 +2,8 @@ name: Deploy production to Vercel
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
