@@ -78,7 +78,7 @@ export default async function handler(req:any,res:any){
  if(/^VELO_[a-f0-9]{32}$/i.test(reference)){
   const target=String(process.env.VELO_PAYSTACK_WEBHOOK_URL||'').trim();
   const relaySecret=String(process.env.VELO_PAYSTACK_ROUTER_SECRET||'').trim();
-  if(!target||relaySecret.length<32){
+  if(!target||!/^[a-f0-9]{64}$/i.test(relaySecret)){
    logPaymentCallbackFailure({provider:'paystack',stage:'webhook',reference,httpStatus:503,reason:'velo_webhook_relay_not_configured',severity:'error'});
    return send(res,503,{error:'VELO payment relay is not configured'});
   }
