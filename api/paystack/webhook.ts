@@ -71,6 +71,49 @@ export default async function handler(req:any,res:any){
   logPaymentCallbackFailure({provider:'paystack',stage:'webhook',httpStatus:400,reason:'missing_reference',severity:'warn',extra:{eventName}});
   return send(res,400,{error:'Missing transaction reference'});
  }
+
+ // VELO uses the same Paystack account but owns its payment records and entitlements.
+ // Relay the original raw payload and signature; VELO independently verifies both
+ // the Paystack signature and the transaction before granting any membership.
+ if(/^VELO_[a-f0-9]{32}$/i.test(reference)){
+  const target=String(process.env.VELO_PAYSTACK_WEBHOOK_URL||'').trim();
+  const relaySecret=String(process.env.VELO_PAYSTACK_ROUTER_SECRET||'').trim();
+  if(!target||relaySecret.length<32){
+   logPaymentCallbackFailure({provider:'paystack',stage:'webhook',reference,httpStatus:503,reason:'velo_webhook_relay_not_configured',severity:'error'});
+   return send(res,503,{error:'VELO payment relay is not configured'});
+  }
+  let targetUrl:URL;
+  try{
+   targetUrl=new URL(target);
+   if(targetUrl.protocol!=='https:')throw new Error('HTTPS required');
+  }catch{
+   logPaymentCallbackFailure({provider:'paystack',stage:'webhook',reference,httpStatus:503,reason:'velo_webhook_relay_url_invalid'});
+   return send(res,503,{error:'VELO payment relay URL is invalid'});
+  }
+  try{
+   const relay=await fetch(targetUrl.toString(),{
+    method:'POST',
+    headers:{
+     'content-type':'application/json',
+     'x-velo-router-secret':relaySecret,
+     ...(req.headers['x-paystack-signature']?{'x-paystack-signature':String(req.headers['x-paystack-signature'])}:{}),
+     ...(req.headers['paystack-signature']?{'paystack-signature':String(req.headers['paystack-signature'])}:{})
+    },
+    body:raw,
+    signal:AbortSignal.timeout(15000)
+   });
+   const relayBody=await relay.json().catch(()=>({}));
+   if(!relay.ok){
+    logPaymentCallbackFailure({provider:'paystack',stage:'webhook',reference,httpStatus:relay.status,reason:'velo_webhook_relay_failed',extra:{relayStatus:relay.status}});
+    return send(res,503,{error:'VELO payment relay temporarily unavailable'});
+   }
+   return res.status(200).json({received:true,velo:true,forwarded:true,verified:Boolean(relayBody?.verified)});
+  }catch(error:any){
+   logPaymentCallbackFailure({provider:'paystack',stage:'webhook',reference,httpStatus:503,reason:'velo_webhook_relay_unreachable',error});
+   return send(res,503,{error:'VELO payment relay temporarily unavailable'});
+  }
+ }
+
  try{
   const sql=getDb();
   const existing=await sql`SELECT p.id,p.tenant_id,p.order_id,p.amount_minor,p.currency,p.status,p.payment_route,p.provider_result,o.order_number FROM public.payments p LEFT JOIN public.orders o ON o.id=p.order_id AND o.tenant_id=p.tenant_id WHERE p.provider='paystack' AND p.provider_reference=${reference} LIMIT 1`;
