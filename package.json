@@ -14,8 +14,8 @@
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
     "@paystack/inline-js": "^2.28.2",
-    "@types/compression": "^1.8.1",
-    "@types/express": "^5.0.6",
+    "@types/compression": "1.8.1",
+    "@types/express": "5.0.6",
     "@vitejs/plugin-react": "latest",
     "compression": "^1.8.2",
     "express": "^5.3.0",
@@ -24,12 +24,11 @@
     "react": "latest",
     "react-dom": "latest",
     "tsx": "^4.23.15",
-    "typescript": "latest",
-    "vite": "latest"
+    "typescript": "5.9.3",
+    "vite": "latest",
+    "vite-plugin-pwa": "^2.0.0",
+    "@types/react": "19.1.0",
+    "@types/react-dom": "19.1.0"
   },
-  "devDependencies": {
-    "@types/react": "latest",
-    "@types/react-dom": "latest",
-    "vite-plugin-pwa": "^2.0.0"
-  }
+  "devDependencies": {}
 }
