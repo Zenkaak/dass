@@ -75,7 +75,7 @@ export default async function handler(req: any, res: any) {
     && /^VELO_[a-f0-9]{32}$/i.test(reference)
     && PLANS[tier as keyof typeof PLANS]?.[durationDays] === amount;
   if (
-    !/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(email) ||
+    !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email) ||
     (!isSuperLikes && !isMembership) ||
     !['card', 'airtel', 'pesalink'].includes(paymentMethod)
   ) {
