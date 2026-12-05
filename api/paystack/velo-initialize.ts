@@ -58,15 +58,6 @@ export default async function handler(req: any, res: any) {
 
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const secret = String(process.env.VELO_PAYSTACK_ROUTER_SECRET || '');
-  const supplied = String(req.headers['x-velo-router-secret'] || '');
-  if (!/^[a-f0-9]{64}$/i.test(secret) || !/^[a-f0-9]{64}$/i.test(supplied)) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-  if (!timingSafeEqual(Buffer.from(secret), Buffer.from(supplied))) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-
   const body = req.body || {};
   const tier = body.tier as keyof typeof PLANS;
   const durationDays = Number(body.durationDays) as 7 | 30 | 180;
@@ -85,7 +76,7 @@ export default async function handler(req: any, res: any) {
   ) {
     return res.status(400).json({ error: 'Invalid VELO checkout request.' });
   }
-  if ((paymentMethod === 'airtel' || paymentMethod === 'pesalink') && !phone && paymentMethod === 'airtel') {
+  if (paymentMethod === 'airtel' && !phone) {
     return res.status(400).json({ error: 'Enter a valid Kenyan Airtel Money number.' });
   }
 
