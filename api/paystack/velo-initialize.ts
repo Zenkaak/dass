@@ -17,6 +17,45 @@ function normalizeKenyanPhone(value: unknown) {
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
+  const secret = String(process.env.VELO_PAYSTACK_ROUTER_SECRET || '');
+  const supplied = String(req.headers['x-velo-router-secret'] || '');
+  if (!/^[a-f0-9]{64}$/i.test(secret) || !/^[a-f0-9]{64}$/i.test(supplied)) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  if (!timingSafeEqual(Buffer.from(secret), Buffer.from(supplied))) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  if (req.method === 'GET') {
+    const reference = String(req.query?.reference || '');
+    if (!/^VELO_[a-f0-9]{32}$/i.test(reference)) {
+      return res.status(400).json({ error: 'Invalid VELO payment reference.' });
+    }
+    try {
+      const credentials = await getCentralPaystackCredentials();
+      const response = await fetch('https://api.paystack.co/transaction/verify/' + encodeURIComponent(reference), {
+        headers: { Authorization: 'Bearer ' + credentials.secretKey, Accept: 'application/json' },
+        signal: AbortSignal.timeout(12000),
+      });
+      const payload: any = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.status || String(payload?.data?.reference || '') !== reference) {
+        return res.status(502).json({ error: 'Could not verify payment status.' });
+      }
+      const tx = payload.data;
+      return res.status(200).json({
+        reference,
+        status: String(tx.status || 'pending'),
+        amount: Number(tx.amount || 0),
+        currency: String(tx.currency || ''),
+        transactionId: String(tx.id || ''),
+        channel: String(tx.channel || ''),
+      });
+    } catch (error: any) {
+      console.error('[VELO Paystack status]', String(error?.message || error).slice(0, 180));
+      return res.status(503).json({ error: 'Payment status is temporarily unavailable.' });
+    }
+  }
+
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const secret = String(process.env.VELO_PAYSTACK_ROUTER_SECRET || '');
