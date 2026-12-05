@@ -59,11 +59,11 @@ export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const body = req.body || {};
-  const tier = String(body.tier || '');
+  const tier = String(body.tier || (body.productType === 'super_likes' ? 'super_likes' : ''));
   const durationDays = Number(body.durationDays) as 7 | 30 | 180;
-  const reference = String(body.reference || '');
+  const reference = String(body.reference || body.transactionReference || '');
   const email = String(body.email || '').trim().toLowerCase();
-  const amount = Number(body.amountMinor);
+  const amount = Number(body.amountMinor ?? body.amount);
   const superLikesCount = Number(body.superLikesCount ?? 3);
   const superLikeAmounts: Record<number, number> = { 3: 130000, 15: 510000, 30: 780000 };
   const paymentMethod = String(body.paymentMethod || 'card').toLowerCase();
