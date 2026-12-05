@@ -13,7 +13,7 @@ export default async function handler(req: any, res: any) {
 
   const secret = String(process.env.VELO_PAYSTACK_ROUTER_SECRET || '');
   const supplied = String(req.headers['x-velo-router-secret'] || '');
-  if (secret.length < 32 || supplied.length !== secret.length) {
+  if (!/^[a-f0-9]{64}$/i.test(secret) || !/^[a-f0-9]{64}$/i.test(supplied)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   if (!timingSafeEqual(Buffer.from(secret), Buffer.from(supplied))) {
