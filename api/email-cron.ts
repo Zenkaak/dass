@@ -1,9 +1,11 @@
 import { getDb } from '../server/db.js';
+import disputeCronHandler from '../server/dispute-cron.js';
 import { brandedEmail, sendTransactionalEmail } from '../server/email.js';
 const env=(key:string)=>(process.env[key]||'').trim();
 const send=(res:any,status:number,body:any)=>res.status(status).json(body);
 const db=()=>getDb();
 export default async function handler(req:any,res:any){
+ if(String(req.query?.task||'')==='dispute')return disputeCronHandler(req,res);
  res.setHeader('Cache-Control','no-store');
  if(!['GET','POST'].includes(req.method))return send(res,405,{error:'Method not allowed'});
  const secret=env('CRON_SECRET'),authorization=String(req.headers.authorization||'');
