@@ -73,8 +73,8 @@ export default async function handler(req:any,res:any){
  }
 
  // VELO uses the same Paystack account but owns its payment records and entitlements.
- // Relay the original raw payload and signature; VELO independently verifies both
- // the Paystack signature and the transaction before granting any membership.
+ // Verify the Paystack signature and transaction here, then sign the verified envelope
+ // with the shared relay secret. VELO checks this HMAC and its own expected amount.
  if(/^VELO_[a-f0-9]{32}$/i.test(reference)){
   const target=String(process.env.VELO_PAYSTACK_WEBHOOK_URL||'').trim();
   const relaySecret=String(process.env.VELO_PAYSTACK_ROUTER_SECRET||'').trim();
@@ -91,15 +91,30 @@ export default async function handler(req:any,res:any){
    return send(res,503,{error:'VELO payment relay URL is invalid'});
   }
   try{
+   const credentials=await getCentralPaystackCredentials();
+   if(!await verifySignature(raw,req,credentials)){
+    logPaymentCallbackFailure({provider:'paystack',stage:'webhook',reference,httpStatus:401,reason:'invalid_webhook_signature',extra:{eventName}});
+    return send(res,401,{error:'Invalid Paystack signature'});
+   }
+   const verification=await verifyTransaction(reference,credentials.secretKey);
+   const tx=verification.data;
+   if(!verification.ok||String(tx?.reference||'')!==reference){
+    logPaymentCallbackFailure({provider:'paystack',stage:'webhook',reference,httpStatus:verification.httpStatus,reason:'velo_transaction_verification_failed',extra:{eventName,txStatus:tx?.status||null}});
+    return send(res,503,{error:'VELO payment verification is temporarily unavailable'});
+   }
+   if(eventName==='charge.success'&&tx?.status!=='success'){
+    logPaymentCallbackFailure({provider:'paystack',stage:'webhook',reference,httpStatus:200,reason:'velo_transaction_not_successful',severity:'warn',extra:{txStatus:tx?.status||null}});
+    return res.status(200).json({received:true,velo:true,verified:false});
+   }
+   if(eventName==='charge.failed'&&!['failed','abandoned','reversed'].includes(String(tx?.status||''))){
+    return res.status(200).json({received:true,velo:true,verified:false});
+   }
+   const envelope=Buffer.from(JSON.stringify({event:eventName,reference,transaction:tx}));
+   const relaySignature=crypto.createHmac('sha256',relaySecret).update(envelope).digest('hex');
    const relay=await fetch(targetUrl.toString(),{
     method:'POST',
-    headers:{
-     'content-type':'application/json',
-     'x-velo-router-secret':relaySecret,
-     ...(req.headers['x-paystack-signature']?{'x-paystack-signature':String(req.headers['x-paystack-signature'])}:{}),
-     ...(req.headers['paystack-signature']?{'paystack-signature':String(req.headers['paystack-signature'])}:{})
-    },
-    body:raw,
+    headers:{'content-type':'application/json','x-velo-router-signature':relaySignature},
+    body:envelope,
     signal:AbortSignal.timeout(15000)
    });
    const relayBody=await relay.json().catch(()=>({}));
