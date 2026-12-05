@@ -123,7 +123,7 @@ export default async function handler(req: any, res: any) {
       amount,
       currency: 'KES',
       reference,
-      metadata: { app: 'VELO', tier, product_type: isSuperLikes ? 'super_likes' : 'membership', pack_count: isSuperLikes ? 3 : undefined, duration_days: durationDays, payment_method: paymentMethod },
+      metadata: { app: 'VELO', tier, product_type: isSuperLikes ? 'super_likes' : 'membership', pack_count: isSuperLikes ? superLikesCount : undefined, duration_days: durationDays, payment_method: paymentMethod },
     };
     if (paymentMethod === 'airtel') {
       chargeBody.mobile_money = { phone, provider: 'atl' };
