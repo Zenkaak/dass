@@ -26,7 +26,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --include=dev
 
       - name: Install Vercel CLI
         run: npm install --global vercel@latest
@@ -46,6 +46,9 @@ jobs:
 
       - name: Build production output
         run: vercel build --prod --token="${{ secrets.VERCEL_TOKEN }}"
+        env:
+          NPM_CONFIG_PRODUCTION: "false"
+          npm_config_include: dev
 
       - name: Deploy prebuilt output to production
         run: vercel deploy --prebuilt --prod --yes --token="${{ secrets.VERCEL_TOKEN }}"
