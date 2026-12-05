@@ -76,7 +76,7 @@ export default async function handler(req:any,res:any){
  // VELO uses the same Paystack account but owns its payment records and entitlements.
  // Verify the Paystack signature and transaction here, then sign the verified envelope
  // with the shared relay secret. VELO checks this HMAC and its own expected amount.
- if(/^VELO_[a-f0-9]{32}$/i.test(reference)){
+ if(/^VELO_(?:[a-f0-9]{32}|SUPER_[a-f0-9]{32})$/i.test(reference)){
   const target=String(process.env.VELO_PAYSTACK_WEBHOOK_URL||'').trim();
   const relaySecret=String(process.env.VELO_PAYSTACK_ROUTER_SECRET||'').trim();
   if(!target||!/^[a-f0-9]{64}$/i.test(relaySecret)){
