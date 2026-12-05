@@ -40,6 +40,7 @@ async function startServer() {
     { default: emailCronHandler },
     { default: paystackCallbackHandler },
     { default: paystackWebhookHandler },
+    { default: paystackVeloInitializeHandler },
     { default: platformAdminHandler },
     { default: storeHandler },
     { default: storefrontHandler },
@@ -60,6 +61,7 @@ async function startServer() {
     import('./api/email-cron.ts'),
     import('./api/paystack/callback.ts'),
     import('./api/paystack/webhook.ts'),
+    import('./api/paystack/velo-initialize.ts'),
     import('./api/platform-admin.ts'),
     import('./api/store.ts'),
     import('./api/storefront.ts'),
@@ -106,6 +108,7 @@ async function startServer() {
   app.all('/api/email-cron', wrap(emailCronHandler));
   app.all('/api/paystack/callback', wrap(paystackCallbackHandler));
   app.all('/api/paystack/webhook', wrap(paystackWebhookHandler));
+  app.all('/api/paystack/velo-initialize', wrap(paystackVeloInitializeHandler));
   app.all('/api/platform-admin', wrap(platformAdminHandler));
   app.all('/api/store', wrap(storeHandler));
   app.all('/api/storefront', wrap(storefrontHandler));
