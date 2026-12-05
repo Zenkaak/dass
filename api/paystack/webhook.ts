@@ -107,10 +107,11 @@ export default async function handler(req:any,res:any){
     logPaymentCallbackFailure({provider:'paystack',stage:'webhook',reference,httpStatus:200,reason:'velo_transaction_not_successful',severity:'warn',extra:{txStatus:tx?.status||null}});
     return res.status(200).json({received:true,velo:true,verified:false});
    }
-   if(eventName==='charge.failed'&&!['failed','abandoned','reversed'].includes(String(tx?.status||''))){
+   if(eventName==='charge.failed'&&providerEvent!=='bank.transfer.rejected'&&!['failed','abandoned','reversed'].includes(String(tx?.status||''))){
     return res.status(200).json({received:true,velo:true,verified:false});
    }
-   const envelope=Buffer.from(JSON.stringify({event:eventName,reference,transaction:tx}));
+   const verifiedTransaction=providerEvent==='bank.transfer.rejected'?{...tx,status:'failed'}:tx;
+   const envelope=Buffer.from(JSON.stringify({event:eventName,reference,transaction:verifiedTransaction}));
    const relaySignature=crypto.createHmac('sha256',relaySecret).update(envelope).digest('hex');
    const relay=await fetch(targetUrl.toString(),{
     method:'POST',
