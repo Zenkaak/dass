@@ -49,6 +49,7 @@ function resolveMediaUrl(value:string){
 }
 
 const storefrontCache=new Map<string,{expires:number;payload:any}>();
+const catalogExportCache=new Map<string,{expires:number;body:string;count:number}>();
 const totalCountCache=new Map<string,{expires:number;total:number}>();
 const tenantStatusChecked=new Map<string,number>();
 const inventoryDefaultsApplied=new Set<string>();
@@ -84,9 +85,28 @@ export default async function handler(req:any,res:any){
     res.setHeader('Cache-Control','no-store');
     return send(res,400,{error:'A valid shop slug is required'});
    }
+   const cachedCatalog=catalogExportCache.get(catalogSlug);
+   if(cachedCatalog&&cachedCatalog.expires>Date.now()){
+    res.setHeader('Content-Type','text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition','inline; filename="'+catalogSlug+'-meta-catalog.csv"');
+    res.setHeader('Cache-Control','public, max-age=300, s-maxage=300, stale-while-revalidate=600');
+    res.setHeader('X-Catalog-Product-Count',String(cachedCatalog.count));
+    return res.status(200).send(cachedCatalog.body);
+   }
+   if(cachedCatalog)catalogExportCache.delete(catalogSlug);
    await ensureRuntimeSchema(sql);
-   let catalogRows:any[]=[];
-   for(let offset=0;offset<10000;offset+=500){
+   const catalogRows=await sql`SELECT t.name AS shop_name,t.slug,p.id,p.sku,p.name,LEFT(COALESCE(p.description,''),1500) AS description,p.price_minor,p.currency,p.stock_quantity,
+      ARRAY(SELECT CASE WHEN jsonb_typeof(img.value)='string' THEN img.value #>> '{}' ELSE COALESCE(img.value->>'url',img.value->>'src',img.value->>'publicUrl',img.value->>'public_url',img.value->>'key',img.value->>'path','') END
+        FROM jsonb_array_elements(p.images) WITH ORDINALITY AS img(value,ordinality)
+        WHERE COALESCE(CASE WHEN jsonb_typeof(img.value)='string' THEN img.value #>> '{}' ELSE COALESCE(img.value->>'url',img.value->>'src',img.value->>'publicUrl',img.value->>'public_url',img.value->>'key',img.value->>'path','') END,'')<>''
+        ORDER BY img.ordinality LIMIT 5) AS images,
+      jsonb_build_object('category',p.metadata->>'category','condition',p.metadata->>'condition','brand',p.metadata->>'brand','specifications',jsonb_build_object('brand',p.metadata->'specifications'->>'brand')) AS metadata,p.product_type
+    FROM public.tenants t JOIN public.products p ON p.tenant_id=t.id
+    WHERE t.slug=${catalogSlug} AND t.status IN ('trial','active') AND p.is_active=true
+      AND p.product_type NOT IN ('digital','data_bundle') AND COALESCE(p.stock_quantity,0)>0
+      AND jsonb_typeof(p.images)='array' AND jsonb_array_length(p.images)>0
+    ORDER BY p.created_at DESC,p.id
+    LIMIT 10000`;
     const batch=await sql`SELECT t.name AS shop_name,t.slug,p.id,p.sku,p.name,LEFT(COALESCE(p.description,''),1500) AS description,p.price_minor,p.currency,p.stock_quantity,
       ARRAY(SELECT CASE WHEN jsonb_typeof(img.value)='string' THEN img.value #>> '{}' ELSE COALESCE(img.value->>'url',img.value->>'src',img.value->>'publicUrl',img.value->>'public_url',img.value->>'key',img.value->>'path','') END
         FROM jsonb_array_elements(p.images) WITH ORDINALITY AS img(value,ordinality)
@@ -123,11 +143,14 @@ export default async function handler(req:any,res:any){
     const values=[sku,String(p.name||'').slice(0,200),String(p.description||p.name||'').slice(0,9999),Number(p.stock_quantity)>0?'in stock':'out of stock',condition,productUrl,images[0],brand,price,'',fbCategory,Math.max(1,Number(p.stock_quantity)||1),images.slice(1,10).join(',')];
     lines.push(values.map(csvCell).join(','));
    }
+   const csvBody=lines.join('\n')+'\n';
+   if(catalogExportCache.size>=20){const oldest=catalogExportCache.keys().next().value;if(oldest)catalogExportCache.delete(oldest);}
+   catalogExportCache.set(catalogSlug,{expires:Date.now()+300000,body:csvBody,count:lines.length-1});
    res.setHeader('Content-Type','text/csv; charset=utf-8');
    res.setHeader('Content-Disposition','inline; filename="'+catalogSlug+'-meta-catalog.csv"');
    res.setHeader('Cache-Control','public, max-age=300, s-maxage=300, stale-while-revalidate=600');
    res.setHeader('X-Catalog-Product-Count',String(lines.length-1));
-   return res.status(200).send(lines.join('\n')+'\n');
+   return res.status(200).send(csvBody);
   }
   let slug=String(req.query?.slug||'').toLowerCase().trim();
   const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim().split(':')[0].toLowerCase();
