@@ -237,16 +237,25 @@ export function SellerDashboard({
   initialOrderNumber?: string;
   initialSubscriptionCheckoutPlanId?: string;
 }) {
+  const dashboardBasePath =
+    window.location.pathname === "/king" || window.location.pathname.startsWith("/king/")
+      ? "/king"
+      : "/dashboard";
+  const getDashboardRoutePath = () =>
+    dashboardBasePath === "/king"
+      ? window.location.pathname.replace(/^\/king(?=\/|$)/, "/dashboard")
+      : window.location.pathname;
+  const dashboardUrl = (suffix = "") => dashboardBasePath + suffix;
   const [subscriptionCheckoutPlanId, setSubscriptionCheckoutPlanId] = useState(
     initialSubscriptionCheckoutPlanId
   );
   const isSellerEditorRoute =
-    window.location.pathname === "/dashboard/products/new" ||
-    (window.location.pathname.endsWith("/edit") &&
-      window.location.pathname.startsWith("/dashboard/products/"));
+    getDashboardRoutePath() === "/dashboard/products/new" ||
+    (getDashboardRoutePath().endsWith("/edit") &&
+      getDashboardRoutePath().startsWith("/dashboard/products/"));
   const isSellerDetailRoute =
-    (window.location.pathname.startsWith("/dashboard/products/") && !isSellerEditorRoute) ||
-    window.location.pathname.startsWith("/dashboard/transactions/");
+    (getDashboardRoutePath().startsWith("/dashboard/products/") && !isSellerEditorRoute) ||
+    getDashboardRoutePath().startsWith("/dashboard/transactions/");
 
   const [customStoreDomain, setCustomStoreDomain] = useState("");
   const [orderChatMessages, setOrderChatMessages] = useState<any[]>([]);
@@ -280,7 +289,7 @@ export function SellerDashboard({
   const [paymentPromptMessage, setPaymentPromptMessage] = useState("");
 
   const [sellerInitialReportId, setSellerInitialReportId] = useState(() => {
-    const p = window.location.pathname;
+    const p = getDashboardRoutePath();
     const id = p.startsWith("/dashboard/reports/")
       ? decodeURIComponent(p.slice("/dashboard/reports/".length).split("/")[0] || "")
       : "";
@@ -339,8 +348,8 @@ export function SellerDashboard({
   const [orders, setOrders] = useState<any[]>([]);
 
   const [tab, setTab] = useState<SellerTabId>(() => {
-    if (window.location.pathname.startsWith("/dashboard/reports")) return "reports";
-    if (window.location.pathname.startsWith("/dashboard/subscriptions")) return "subscriptions";
+    if (getDashboardRoutePath().startsWith("/dashboard/reports")) return "reports";
+    if (getDashboardRoutePath().startsWith("/dashboard/subscriptions")) return "subscriptions";
     const params = new URLSearchParams(window.location.search);
     if (params.get("subscription") === "1") return "subscriptions";
     const requested = params.get("tab") || "";
@@ -579,7 +588,7 @@ export function SellerDashboard({
       }
     })();
 
-    const currentPath = window.location.pathname;
+    const currentPath = getDashboardRoutePath();
     const isReportsRoute =
       currentPath === "/dashboard/reports" || currentPath.startsWith("/dashboard/reports/");
     const isSubscriptionCheckout = currentPath.startsWith("/dashboard/subscriptions/checkout/");
@@ -744,7 +753,7 @@ export function SellerDashboard({
       if (rs[2]?.ok) setTickets(ds[2].tickets || []);
       if (rs[3]?.ok) {
         setTransactions(ds[3].transactions || []);
-        const route = window.location.pathname.split("/").filter(Boolean);
+        const route = getDashboardRoutePath().split("/").filter(Boolean);
         if (route.length === 3 && route[0] === "dashboard" && route[1] === "transactions") {
           const found = (ds[3].transactions || []).find(
             (item: any) => String(item.id) === decodeURIComponent(route[2])
@@ -852,7 +861,7 @@ export function SellerDashboard({
 
   useEffect(() => {
     const syncRoute = () => {
-      const currentPath = window.location.pathname;
+      const currentPath = getDashboardRoutePath();
       const isReportsRoute =
         currentPath === "/dashboard/reports" || currentPath.startsWith("/dashboard/reports/");
       if (currentPath.startsWith("/dashboard/subscriptions/checkout/")) {
@@ -972,7 +981,7 @@ export function SellerDashboard({
   function navigateSellerTab(nextTab: SellerTabId) {
     if (!ALL_SELLER_TABS.includes(nextTab)) return;
     const target = nextTab === "overview" ? "/dashboard" : "/dashboard/" + encodeURIComponent(nextTab);
-    if (window.location.pathname + window.location.search !== target) {
+    if (getDashboardRoutePath() + window.location.search !== target) {
       window.history.pushState({ sellerTab: nextTab }, "", target);
     }
     setRouteMessage(false);
@@ -995,14 +1004,14 @@ export function SellerDashboard({
     window.history.pushState(
       { subscriptionCheckoutPlanId: planId },
       "",
-      "/dashboard/subscriptions/checkout/" + encodeURIComponent(planId)
+      dashboardUrl("/subscriptions/checkout/" + encodeURIComponent(planId))
     );
     window.scrollTo(0, 0);
   }
 
   function closeSubscriptionCheckout() {
     setSubscriptionCheckoutPlanId("");
-    window.history.pushState({ sellerTab: "subscriptions" }, "", "/dashboard/subscriptions");
+    window.history.pushState({ sellerTab: "subscriptions" }, "", dashboardUrl("/subscriptions"));
     setTab("subscriptions");
     window.scrollTo(0, 0);
   }
@@ -1030,8 +1039,8 @@ export function SellerDashboard({
     setSelectedDetail(null);
     setTab("products");
     const target = product
-      ? "/dashboard/products/" + encodeURIComponent(String(product.id)) + "/edit"
-      : "/dashboard/products/new";
+      ? dashboardUrl("/products/" + encodeURIComponent(String(product.id)) + "/edit")
+      : dashboardUrl("/products/new");
     window.history.pushState({ productEditor: true }, "", target);
     window.scrollTo(0, 0);
     if (product?.id) void hydrateProductDetail(String(product.id), "edit");
@@ -1041,7 +1050,7 @@ export function SellerDashboard({
     productDetailSeqRef.current++;
     setLoadingProductDetail(false);
     setEditing(null);
-    window.history.pushState({ sellerTab: "products" }, "", "/dashboard/products");
+    window.history.pushState({ sellerTab: "products" }, "", dashboardUrl("/products"));
     window.scrollTo(0, 0);
   }
 
@@ -1050,11 +1059,11 @@ export function SellerDashboard({
     setTab(type === "product" ? "products" : "transactions");
     setRouteOrderNumber("");
     const target =
-      "/dashboard/" +
+      dashboardUrl("/" +
       (type === "product" ? "products" : "transactions") +
       "/" +
       encodeURIComponent(String(data.id));
-    if (window.location.pathname !== target) {
+    if (getDashboardRoutePath() !== target) {
       window.history.pushState({ sellerDetailType: type, sellerDetailId: data.id }, "", target);
     }
     window.scrollTo(0, 0);
@@ -1064,7 +1073,7 @@ export function SellerDashboard({
   function closeSellerDetail() {
     productDetailSeqRef.current++;
     setLoadingProductDetail(false);
-    const target = "/dashboard/" + (selectedDetail?.type === "transaction" ? "transactions" : "products");
+    const target = dashboardUrl("/" + (selectedDetail?.type === "transaction" ? "transactions" : "products"));
     setSelectedDetail(null);
     window.history.pushState({}, "", target);
     setTab(selectedDetail?.type === "transaction" ? "transactions" : "products");
@@ -1073,7 +1082,7 @@ export function SellerDashboard({
 
   function openOrder(order: any) {
     const number = String(order.order_number || "");
-    window.history.pushState({ orderNumber: number }, "", "/dashboard/" + encodeURIComponent(number));
+    window.history.pushState({ orderNumber: number }, "", dashboardUrl("/" + encodeURIComponent(number)));
     setRouteMessage(false);
     setRouteOrderNumber(number);
     setTab("orders");
@@ -1083,7 +1092,7 @@ export function SellerDashboard({
   }
 
   function closeOrder() {
-    window.history.pushState({ sellerTab: "orders" }, "", "/dashboard/orders");
+    window.history.pushState({ sellerTab: "orders" }, "", dashboardUrl("/orders"));
     setRouteMessage(false);
     setRouteOrderNumber("");
     setSelectedDetail(null);
@@ -1096,14 +1105,14 @@ export function SellerDashboard({
     window.history.pushState(
       { orderNumber: routeOrderNumber, message: true },
       "",
-      "/dashboard/" + encodeURIComponent(routeOrderNumber) + "/message"
+      dashboardUrl("/" + encodeURIComponent(routeOrderNumber) + "/message")
     );
     setRouteMessage(true);
     window.scrollTo(0, 0);
   }
 
   function closeOrderMessages() {
-    window.history.pushState({}, "", "/dashboard/" + encodeURIComponent(routeOrderNumber));
+    window.history.pushState({}, "", dashboardUrl("/" + encodeURIComponent(routeOrderNumber)));
     setRouteMessage(false);
   }
 
@@ -1262,10 +1271,10 @@ export function SellerDashboard({
       if (!r.ok) throw Error(d.error || "Save failed");
       setEditing(null);
       if (
-        window.location.pathname.startsWith("/dashboard/products/") &&
-        (window.location.pathname.endsWith("/edit") || window.location.pathname.endsWith("/new"))
+        getDashboardRoutePath().startsWith("/dashboard/products/") &&
+        (getDashboardRoutePath().endsWith("/edit") || getDashboardRoutePath().endsWith("/new"))
       ) {
-        window.history.pushState({ sellerTab: "products" }, "", "/dashboard/products");
+        window.history.pushState({ sellerTab: "products" }, "", dashboardUrl("/products"));
       }
       await fetchMerchantProductsPage(0, productSearch, false);
       setNotice("Product saved successfully.");
@@ -1990,7 +1999,7 @@ export function SellerDashboard({
                         domains from one place.
                       </p>
                       <div className="sd-overview-meta">
-                        <a href={storeUrl || "/dashboard"} target="_blank" rel="noreferrer">
+                        <a href={storeUrl || dashboardUrl()} target="_blank" rel="noreferrer">
                           {storeUrl ? storeUrl.replace(/^https:\/\//, "") : "Set up your store"}
                         </a>
                         <span aria-hidden="true">·</span>

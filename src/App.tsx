@@ -1422,15 +1422,12 @@ function AppRoutes() {
     return <Deferred><PlatformAdminDashboard /></Deferred>;
   }
   if (isAdminCustomHost) { if (path === 'login') return <Deferred><AuthPage initial="login" /></Deferred>; if (path === 'reset-password') return <Deferred><AuthPage initial="reset" /></Deferred>; return <Deferred><SellerDashboard initialOrderNumber={path.startsWith('dashboard/')&&!path.startsWith('dashboard/subscriptions/')&&!path.startsWith('dashboard/reports/')?decodeURIComponent(path.slice('dashboard/'.length)):''} initialSubscriptionCheckoutPlanId={path.startsWith('dashboard/subscriptions/checkout/')?decodeURIComponent(path.slice('dashboard/subscriptions/checkout/'.length)):''} /></Deferred>; }
-  // The Kingsley custom domain uses /king for the seller workspace.
-  // Keep seller auth and dashboard routes on the same host so the session cookie is preserved.
-  if (isCustomDomain && (path === 'king' || path === 'login' || path === 'reset-password' || path === 'dashboard' || path.startsWith('dashboard/'))) {
-    if (path === 'login') return <Deferred><AuthPage initial="login" /></Deferred>;
-    if (path === 'reset-password') return <Deferred><AuthPage initial="reset" /></Deferred>;
-    const dashboardSubpath = path.startsWith('dashboard/') ? path.slice('dashboard/'.length) : '';
-    const isReportRoute = dashboardSubpath === 'reports' || dashboardSubpath.startsWith('reports/');
-    const isSubscriptionRoute = dashboardSubpath.startsWith('subscriptions/');
-    return <Deferred><SellerDashboard initialOrderNumber={path.startsWith('dashboard/') && !isReportRoute && !isSubscriptionRoute ? decodeURIComponent(dashboardSubpath) : ''} initialSubscriptionCheckoutPlanId={dashboardSubpath.startsWith('subscriptions/checkout/') ? decodeURIComponent(dashboardSubpath.slice('subscriptions/checkout/'.length)) : ''} /></Deferred>;
+  // Kingsley seller workspace and its sign-in routes live entirely under /king.
+  if (isCustomDomain && (path === 'king' || path.startsWith('king/'))) {
+    const adminSubpath = path.slice('king'.length).replace(/^\/+/, '');
+    if (adminSubpath === 'login') return <Deferred><AuthPage initial="login" /></Deferred>;
+    if (adminSubpath === 'reset-password') return <Deferred><AuthPage initial="reset" /></Deferred>;
+    return <Deferred><SellerDashboard /></Deferred>;
   }
   if (tenantSubdomain) return <MerchantStore slug={tenantSubdomain} initialBuyerPage={path||'store'} />;
   if (isCustomDomain) return <MerchantStore slug="" initialBuyerPage={path||'store'} />;

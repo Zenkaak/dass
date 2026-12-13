@@ -129,7 +129,7 @@ export function AuthPage({ initial = 'signup' }: { initial?: Mode }) {
         );
       } else if (mode === 'login') {
         await call('login', { phone, password });
-        window.location.href = '/dashboard';
+        window.location.href = window.location.pathname.startsWith('/king/') ? '/king' : '/dashboard';
       } else {
         const d = await call('reset-password', { email, code, password });
         setMessage(d.message || 'Password reset. Sign in again.');
