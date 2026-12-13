@@ -238,6 +238,8 @@ export function SellerDashboard({
   initialSubscriptionCheckoutPlanId?: string;
 }) {
   const currentDashboardPath = window.location.pathname;
+  // The /king entry point is the Kingsley dashboard home, never an order detail.
+  const isKingsleyDashboardRoot = currentDashboardPath.replace(/\\/+$/, "") === "/king";
   const dashboardBasePath =
     currentDashboardPath === "/king" || currentDashboardPath.startsWith("/king/")
       ? "/king"
@@ -374,7 +376,9 @@ export function SellerDashboard({
   const [tickets, setTickets] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [selectedDetail, setSelectedDetail] = useState<any>(null);
-  const [routeOrderNumber, setRouteOrderNumber] = useState(initialOrderNumber);
+  const [routeOrderNumber, setRouteOrderNumber] = useState(
+    isKingsleyDashboardRoot ? "" : initialOrderNumber
+  );
   const [ticketForm, setTicketForm] = useState<any>({
     subject: "",
     category: "general",
@@ -605,7 +609,11 @@ export function SellerDashboard({
       (routeParts[0] === "products" || routeParts[0] === "transactions") &&
       !isEditorPath;
     const activeOrderNumber =
-      isReportsRoute || isSubscriptionCheckout || isDashboardTabRoute || isSellerRecordRoute
+      isKingsleyDashboardRoot ||
+      isReportsRoute ||
+      isSubscriptionCheckout ||
+      isDashboardTabRoute ||
+      isSellerRecordRoute
         ? ""
         : decodeURIComponent(
             routeParts[isMessages ? routeParts.length - 2 : routeParts.length - 1] || ""
