@@ -238,13 +238,13 @@ export function SellerDashboard({
   initialSubscriptionCheckoutPlanId?: string;
 }) {
   const dashboardBasePath =
-    window.location.pathname === "/king" || window.location.pathname.startsWith("/king/")
+    getDashboardRoutePath() === "/king" || getDashboardRoutePath().startsWith("/king/")
       ? "/king"
       : "/dashboard";
   const getDashboardRoutePath = () =>
     dashboardBasePath === "/king"
-      ? window.location.pathname.replace(/^\/king(?=\/|$)/, "/dashboard")
-      : window.location.pathname;
+      ? getDashboardRoutePath().replace(/^\/king(?=\/|$)/, "/dashboard")
+      : getDashboardRoutePath();
   const dashboardUrl = (suffix = "") => dashboardBasePath + suffix;
   const [subscriptionCheckoutPlanId, setSubscriptionCheckoutPlanId] = useState(
     initialSubscriptionCheckoutPlanId
@@ -980,7 +980,7 @@ export function SellerDashboard({
 
   function navigateSellerTab(nextTab: SellerTabId) {
     if (!ALL_SELLER_TABS.includes(nextTab)) return;
-    const target = nextTab === "overview" ? "/dashboard" : "/dashboard/" + encodeURIComponent(nextTab);
+    const target = nextTab === "overview" ? dashboardUrl() : dashboardUrl("/" + encodeURIComponent(nextTab));
     if (getDashboardRoutePath() + window.location.search !== target) {
       window.history.pushState({ sellerTab: nextTab }, "", target);
     }
