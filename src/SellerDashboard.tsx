@@ -1062,8 +1062,8 @@ export function SellerDashboard({
       dashboardUrl("/" +
       (type === "product" ? "products" : "transactions") +
       "/" +
-      encodeURIComponent(String(data.id));
-    if (getDashboardRoutePath() !== target) {
+      encodeURIComponent(String(data.id)));
+    if (window.location.pathname !== target) {
       window.history.pushState({ sellerDetailType: type, sellerDetailId: data.id }, "", target);
     }
     window.scrollTo(0, 0);
