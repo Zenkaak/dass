@@ -1427,7 +1427,15 @@ function AppRoutes() {
     const adminSubpath = path.slice('king'.length).replace(/^\/+/, '');
     if (adminSubpath === 'login') return <Deferred><AuthPage initial="login" /></Deferred>;
     if (adminSubpath === 'reset-password') return <Deferred><AuthPage initial="reset" /></Deferred>;
-    return <Deferred><SellerDashboard /></Deferred>;
+    const dashboardSubpath = adminSubpath.replace(/^\/+/, '');
+    return <Deferred><SellerDashboard initialOrderNumber={
+      dashboardSubpath &&
+      !['overview','orders','products','transactions','customers','analytics','marketing','settings','support','reports','subscriptions','payouts','reviews','messages','notifications','shipping','discounts','categories'].includes(dashboardSubpath.split('/')[0]) &&
+      !dashboardSubpath.startsWith('subscriptions/checkout/') &&
+      !dashboardSubpath.startsWith('reports/')
+        ? decodeURIComponent(dashboardSubpath)
+        : ''
+    } /></Deferred>;
   }
   if (tenantSubdomain) return <MerchantStore slug={tenantSubdomain} initialBuyerPage={path||'store'} />;
   if (isCustomDomain) return <MerchantStore slug="" initialBuyerPage={path||'store'} />;
