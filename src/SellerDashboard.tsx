@@ -237,14 +237,15 @@ export function SellerDashboard({
   initialOrderNumber?: string;
   initialSubscriptionCheckoutPlanId?: string;
 }) {
+  const currentDashboardPath = window.location.pathname;
   const dashboardBasePath =
-    getDashboardRoutePath() === "/king" || getDashboardRoutePath().startsWith("/king/")
+    currentDashboardPath === "/king" || currentDashboardPath.startsWith("/king/")
       ? "/king"
       : "/dashboard";
   const getDashboardRoutePath = () =>
     dashboardBasePath === "/king"
-      ? getDashboardRoutePath().replace(/^\/king(?=\/|$)/, "/dashboard")
-      : getDashboardRoutePath();
+      ? currentDashboardPath.replace(/^\/king(?=\/|$)/, "/dashboard")
+      : currentDashboardPath;
   const dashboardUrl = (suffix = "") => dashboardBasePath + suffix;
   const [subscriptionCheckoutPlanId, setSubscriptionCheckoutPlanId] = useState(
     initialSubscriptionCheckoutPlanId
