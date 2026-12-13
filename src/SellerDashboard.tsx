@@ -239,7 +239,7 @@ export function SellerDashboard({
 }) {
   const currentDashboardPath = window.location.pathname;
   // The /king entry point is the Kingsley dashboard home, never an order detail.
-  const isKingsleyDashboardRoot = currentDashboardPath.replace(/\\/+$/, "") === "/king";
+  const isKingsleyDashboardRoot = currentDashboardPath.replace(/\/+$/, "") === "/king";
   const dashboardBasePath =
     currentDashboardPath === "/king" || currentDashboardPath.startsWith("/king/")
       ? "/king"
